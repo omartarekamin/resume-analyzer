@@ -106,6 +106,11 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           name,
         });
       }
+      setEmail('');
+      setPassword('');
+      setFieldErrors({});
+      setAuthError(null);
+      setIsPending(false);
       router.replace('/dashboard');
       router.refresh();
     } catch (error) {

@@ -1,15 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { CircleAlertIcon } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { authClient } from '@/lib/auth/client';
+import { redirectToLogin } from '@/lib/auth/navigation';
 
 export function SignOutButton() {
-  const router = useRouter();
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,8 +17,8 @@ export function SignOutButton() {
     setIsPending(true);
     try {
       await authClient.signOut();
-      router.replace('/login');
-      router.refresh();
+      // A full reload clears client state preserved by Activity for the signed-out user.
+      redirectToLogin();
     } catch {
       setError('Could not sign out. Try again.');
       setIsPending(false);

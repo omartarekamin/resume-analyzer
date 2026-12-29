@@ -11,9 +11,11 @@ const mocks = vi.hoisted(() => ({
   signInEmail: vi.fn(),
   signUpEmail: vi.fn(),
   signOut: vi.fn(),
+  redirectToLogin: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => mocks.router }));
+vi.mock('@/lib/auth/navigation', () => ({ redirectToLogin: mocks.redirectToLogin }));
 vi.mock('@/lib/auth/client', () => ({
   authClient: {
     getSession: mocks.getSession,
@@ -38,6 +40,7 @@ function fillCredentials(email: string, password: string): void {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe('AuthForm interactions', () => {
@@ -97,6 +100,10 @@ describe('AuthForm interactions', () => {
       password: 'secret',
     });
     expect(mocks.router.refresh).toHaveBeenCalled();
+    expect(screen.getByLabelText<HTMLInputElement>('Email').value).toBe('');
+    expect(screen.getByLabelText<HTMLInputElement>('Password').value).toBe('');
+    expect(screen.queryByText('Logging in')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Log in' }).hasAttribute('disabled')).toBe(false);
   });
 
   it('shows the auth error when login fails', async () => {
@@ -130,7 +137,7 @@ describe('AuthForm interactions', () => {
 });
 
 describe('SignOutButton interactions', () => {
-  it('signs out and redirects to login', async () => {
+  it('signs out and redirects to login with a full page load', async () => {
     let resolveSignOut: (value: unknown) => void = () => undefined;
     mocks.signOut.mockImplementation(
       () =>
@@ -145,8 +152,8 @@ describe('SignOutButton interactions', () => {
     expect(await screen.findByText('Signing out')).toBeTruthy();
     resolveSignOut({ data: {} });
 
-    await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledWith('/login'));
-    expect(mocks.router.refresh).toHaveBeenCalled();
+    await waitFor(() => expect(mocks.redirectToLogin).toHaveBeenCalledOnce());
+    expect(mocks.router.replace).not.toHaveBeenCalled();
   });
 
   it('shows an error when sign out fails', async () => {
@@ -157,6 +164,6 @@ describe('SignOutButton interactions', () => {
 
     expect(await screen.findByText('Could not sign out. Try again.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
-    expect(mocks.router.replace).not.toHaveBeenCalled();
+    expect(mocks.redirectToLogin).not.toHaveBeenCalled();
   });
 });
