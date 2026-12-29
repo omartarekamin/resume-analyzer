@@ -82,23 +82,27 @@ The v1 product is free, English-only and text-based. There are no payments, no a
 
 ### 3.4 Results and resume preview
 
-- **FR-4.1** The results screen shows:
+- **FR-4.1** The results screen shows (split across the two views in FR-4.8 for complete results):
   - a `feedback` block with `overallScore` and five score groups: `ATS`, `toneAndStyle`, `content`, `structure` and `skills`;
   - each score group has a score out of 100 and a list of tips marked `good` or `improve`, where `good` covers what works and `improve` covers what to improve;
   - example rewrites;
   - matched and missing keywords; and
   - a short disclaimer that scores are guidance and do not reproduce an employer's ATS or guarantee interviews.
 - **FR-4.2** Example rewrites do not invent experience, skills, employers, dates or figures. Unknown numbers use placeholders such as `[number]`.
-- **FR-4.3** The resume preview appears beside the feedback on wide screens. PDFs use the browser PDF viewer from an authenticated file response. `.docx` files render with `docx-preview` after untrusted-content cleanup.
+- **FR-4.3** In the Overview view, the resume preview appears beside the feedback summary on wide screens. PDFs use the browser PDF viewer from an authenticated file response. `.docx` files render with `docx-preview` after untrusted-content cleanup. The Feedback details view uses a compact summary sidebar instead of the resume preview.
 - **FR-4.4** Preview content is fetched through the backend with the user's bearer token. The object storage bucket stays private and no public URL is used.
-- **FR-4.5** The preview handles loading and error states. If preview fails, feedback remains readable and the user sees a clear preview error.
-- **FR-4.6** `pending` submissions show a "Start analysis" action. `failed` submissions show the failure message and a "Retry analysis" action. `analyzing` submissions show the analyzing state and poll until complete or failed.
+- **FR-4.5** Preview loading and error states apply to the Overview view. If preview fails, the overview feedback remains readable and the user sees a clear preview error.
+- **FR-4.6** `pending` submissions show a "Start analysis" action. `failed` submissions show the failure message and a "Retry analysis" action. `analyzing` submissions show the analyzing state and poll until complete or failed. These states stay on the default detail view and do not show the two-view navigation in FR-4.8.
 - **FR-4.7** Any authenticated owner can delete a submission from its detail screen after confirmation.
+- **FR-4.8** For `complete` submissions, the results are split across two views of the same result:
+  - **Overview** is the default view and shows the resume preview beside the overall score, the five score groups, a concise ATS readiness block with its tips and the disclaimer.
+  - **Feedback details** shows every score group with its full tip list, matched and missing keywords, example rewrites and the disclaimer. On wide screens it uses a compact summary sidebar in place of the resume preview.
+  - The Overview links to Feedback details with "All feedback"; Feedback details returns with "Back to overview". The active view is held in the URL as `view=overview` (default) or `view=feedback`.
 
 ### 3.5 History, search and filter
 
 - **FR-5.1** The dashboard lists only the signed-in user's submissions, newest first.
-- **FR-5.2** Each row shows company, job title, file name, created date, status and, when complete, the overall score. Status is shown with text or an icon as well as color.
+- **FR-5.2** Each row or card shows company, job title, file name, created date, status and, when complete, the overall score. Status is shown with text or an icon as well as color.
 - **FR-5.3** A single search field filters the list by company or job title. Matching is case-insensitive and partial, ignores leading and trailing spaces, and treats `%` and `_` as literal characters.
 - **FR-5.4** Search and page state are held in the URL (`q` and `page`). Changing the search text resets the page to 1.
 - **FR-5.5** Lists are paginated. The default page size is 20 and the maximum is 50.
@@ -473,9 +477,9 @@ The extraction service returns normalised text only. Resume text is not saved to
 | `/` | Public | Redirect to `/dashboard` with a session, otherwise `/login` |
 | `/login` | Public | Email and password sign-in |
 | `/sign-up` | Public | Email and password sign-up |
-| `/dashboard` | Auth | Submission list, search, pagination, empty and error states |
+| `/dashboard` | Auth | Submission card grid, search, pagination, empty and error states |
 | `/submissions/new` | Auth | New-analysis form and upload |
-| `/submissions/[id]` | Auth | Results, preview, status, retry and delete |
+| `/submissions/[id]` | Auth | Results with Overview and Feedback details views, preview, status, retry and delete |
 | `/account` | Auth | Account email, sign out and delete account |
 
 The app shell has a header with the product name, links to Dashboard, New analysis and Account, and a compact mobile navigation. All screens work from 360 px upward.
@@ -497,9 +501,16 @@ The app shell has a header with the product name, links to Dashboard, New analys
 
 **Results page**
 
-- Header: company, job title, status, created date, delete action.
-- Wide layout: resume preview on the left and feedback on the right, with the preview sticky while scrolling. Below the desktop breakpoint, stack the preview above the feedback in a collapsible section.
-- Feedback order: overall score; ATS readiness with its tips; Tone & Style, Content, Structure and Skills with their tips; matched and missing keywords; example rewrites; disclaimer.
+- Complete submissions use two views of the same result, selected by `view=overview` (default) or `view=feedback` in the URL. Pending, analyzing and failed submissions use the single default detail view with their status and action.
+- Overview:
+  - Header: company, job title, status, created date, delete action.
+  - Wide layout: resume preview on the left and feedback summary on the right, with the preview sticky while scrolling. Below the desktop breakpoint, stack the preview above the feedback in a collapsible section.
+  - Summary order: overall score; the five score groups as compact rows; ATS readiness with its tips and an "All feedback" link; disclaimer.
+  - "All feedback" switches to Feedback details.
+- Feedback details:
+  - "Back to overview" returns to Overview without refetching the result.
+  - Wide layout: a compact summary sidebar on the left with the overall score, company, role, created date, status, section links, matched and missing keywords and disclaimer. The main column holds the full feedback sections and example rewrites.
+  - Main order: "What works and what to improve"; ATS readiness; Tone & Style, Content, Structure and Skills with every tip; example rewrites. Below the desktop breakpoint, stack the summary above the sections.
 - Score groups show a label, score number and tip list. Each tip shows a text label, "Good" or "Improve", with an icon. Status and score meaning use text or an icon, not color alone.
 - PDF preview: fetch the file as a blob, create an object URL and show it in an iframe. Revoke the URL on unmount.
 - `.docx` preview: fetch the file as an ArrayBuffer and render with `docx-preview`. Treat the document as untrusted: render in a contained preview root, strip scripts and event handlers, and remove links with unsafe or non-HTTP(S) targets. Never pass user or AI content to `dangerouslySetInnerHTML`.
@@ -508,8 +519,9 @@ The app shell has a header with the product name, links to Dashboard, New analys
 **Dashboard**
 
 - Search field labelled "Search by company or job title" with a 300 ms debounce. The query and page are in the URL.
-- Submission rows are links to the detail screen. Each row shows the status and overall score when complete.
-- Empty state: short explanation and a "New analysis" button.
+- On desktop, submissions appear in a three-column card grid, newest first; below the desktop breakpoint the cards stack in one column. Each card is a link to the detail screen and shows company, job title, file name, created date, status, a small resume preview or state panel, and an overall score ring when complete.
+- Pending, analyzing and failed cards show their state with text, an icon and the matching action label: "Start analysis", "View progress" or "Retry analysis".
+- Empty state: centered explanation and a single "New analysis" button.
 - No-results state: "No submissions match your search." with a clear-search action.
 - Delete is available from the detail screen. A confirmation dialog explains that the file and result are removed.
 
@@ -522,10 +534,21 @@ The app shell has a header with the product name, links to Dashboard, New analys
 
 The UI follows the brand skill.
 
+**Chosen direction (29 December 2026): Mock 1 — Aurora Flow**
+
+The MVP frontend uses the Mock 1 "Aurora Flow" direction. The reference pages are the seven PNG files in `docs/mockups/mock-1-aurora-flow/`: empty dashboard, login, new analysis, analyzing, results overview, feedback details and populated dashboard.
+
+- Soft pastel aurora page background built from low-opacity Sea Green, Marigold, Coral and Cerulean tints, with flat white rounded cards on top. Cards and panels stay flat; gradients are limited to the page backdrop and the subtle Midnight gradient on the second line of large display headings.
+- Floating white pill header with the brand on the left, Dashboard / New analysis / Account links, a Sea Green "New analysis" pill and an avatar on the right, plus compact mobile navigation.
+- Empty dashboard, populated dashboard, new analysis, analyzing and login use centered headings and content. The populated dashboard is a centered hero with search followed by a three-column card grid with conic score rings and mini resume previews. Login uses a centered white card. New analysis uses a centered heading and one stacked form column. Analyzing uses a centered skeleton review card with floating status chips.
+- Results Overview is a two-column split: resume preview on the left and a left-aligned review header with the score summary on the right. Feedback details uses a summary sidebar and a left-aligned main heading.
+- Results uses the two views of the same result described in FR-4.8: Overview (resume preview beside the score summary) and Feedback details (summary sidebar beside the full feedback).
+- Reference mockups are PNG pages only; the HTML sources are not kept in the repository.
+
 **Fonts (Google Fonts via `next/font`)**
 
 - Headings and body: **Instrument Sans**.
-- Accent for a tagline or quote: **Instrument Serif**.
+- Accent for a tagline or quote: **Instrument Serif**. It is optional: the core Mock 1 pages use the subtle Midnight gradient on the second display heading line instead of a serif accent.
 - Scores, numbers, identifiers and code: **JetBrains Mono**.
 
 **Colors**
@@ -554,7 +577,7 @@ Tip types always show a text label and icon: "Good" for `good` tips and "Improve
 
 - Rounded panels and cards with no outline.
 - Do not use a border on one edge of a panel or a single line across the top of a page.
-- Avoid overuse of gradient fills. Prefer flat surfaces and clear spacing.
+- Avoid overuse of gradient fills. Prefer flat surfaces and clear spacing. In the chosen direction, gradients are limited to the aurora page backdrop and the subtle display-heading accent; cards and panels stay flat.
 - Define these values as Tailwind theme tokens and CSS variables in `globals.css`. Do not hard-code colors in components.
 - Inputs use a clear label, visible focus ring and readable error text.
 

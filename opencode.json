@@ -1,0 +1,10 @@
+{
+  "mcp": {
+    "servers": {
+      "neon": {
+        "type": "remote",
+        "url": "https://mcp.neon.tech/mcp?projectId=resume-analyzer&category=branches&category=endpoints&category=querying&category=schema&secrets=none"
+      }
+    }
+  }
+}

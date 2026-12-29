@@ -39,6 +39,7 @@ When updating `AGENTS.md`:
 
 - **Repository:** one Git repository at the project root holds everything: `frontend/` (Next.js), `backend/` (Express + TypeScript) and `docs/`. Do not create separate or nested repositories.
 - **v1 scope:** English only, pasted job text only, text-based PDFs and `.docx`, search/filter list only (no compare view).
+- **Chosen UI direction:** Mock 1 — Aurora Flow (`docs/mockups/mock-1-aurora-flow/`, PNG pages only). The populated dashboard uses a three-column card grid. A complete result has two views of the same result: Overview (resume preview, score summary, ATS snapshot) and Feedback details (all tips, matched and missing keywords, example rewrites). "All feedback" opens Feedback details, "Back to overview" returns, and the active view is held in the URL as `view=overview` (default) or `view=feedback`.
 - **Limits:** files up to 20 MB, 5 analyses per hour and 20 per day per user, analyses limited to 75 seconds, target average AI cost under $0.05 per analysis.
 - **Privacy:** users see only their own data; resumes are never logged; deleting a submission removes its stored file and results; deleting an account removes all data and files.
 - **Local development:** `docker-compose.dev.yml` runs three services: `frontend` and `backend` (built from `Dockerfile.dev`) and a local Postgres `database` service. The backend is minimal for now and exposes only `GET /api/health`, returning `{ "data": { "status": "ok" } }` without auth.
@@ -67,7 +68,9 @@ flowchart TD
     AN -->|"Extracted text only, no files"| AI["DeepSeek deepseek-v4-pro via AI SDK 6: Output.object + Zod, 75s limit"]
     AI -->|"Timeout or invalid output or error"| FAIL["Mark submission failed; user can retry"]
     AI -->|"Valid structured result"| OK["Save scores, tips, keywords; status complete"]
-    OK --> R["Results screen beside resume preview: PDF viewer or docx-preview"]
+    OK --> R["Results screen: Overview view with resume preview, overall score, five score groups and ATS readiness"]
+    R -->|"All feedback"| FD["Feedback details view: all tips, matched and missing keywords, example rewrites"]
+    FD -->|"Back to overview"| R
     R --> D{"User action"}
     D -->|"Delete submission"| DEL["Delete stored object + database rows"]
     D -->|"Delete account"| ACC["Delete all user objects, database rows and Neon Auth user"]
