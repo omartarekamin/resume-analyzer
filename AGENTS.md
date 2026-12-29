@@ -1,0 +1,114 @@
+# AGENTS.md: Resume Analyzer
+
+## MANDATORY: Read docs before any code
+
+**ALWAYS MUST read these files before generating, writing or editing ANY code:**
+
+- [`docs/CODING_STANDARDS.md`](docs/CODING_STANDARDS.md) — how we write code
+- [`docs/TECH_STACK.md`](docs/TECH_STACK.md) — what we use; if the docs disagree, `TECH_STACK.md` wins
+
+Read [`docs/intent.md`](docs/intent.md) as well when the task touches scope, users, constraints or success criteria. Do not generate code until you have read the relevant docs.
+
+## Self-updating AGENTS.md (required)
+
+`AGENTS.md` is a living document and you are allowed and required to update it yourself. Update it without waiting for a separate request whenever:
+
+- The user states a new decision, scope change, constraint, limit, flow change or success criterion in a prompt.
+- Any file in `docs/` (`intent.md`, `TECH_STACK.md`, `CODING_STANDARDS.md`) changes in a way that affects the brief, scope, limits, privacy, mandatory reading list or flow diagram.
+- A new doc, service, tool or architectural rule is added that agents must know before writing code.
+
+When updating `AGENTS.md`:
+
+- Edit only the affected parts: project brief, scope/limits/privacy bullets, mermaid flow diagram, or the mandatory reading list.
+- Keep the mermaid diagram in sync with the real flow (new steps, services, statuses, validation rules, storage or deletion behavior).
+- Add any new required document to the "MANDATORY: Read docs before any code" list above.
+- Update the relevant file in `docs/` too when the decision makes it out of date, then reflect the same decision in `AGENTS.md`.
+- Do this as part of the current task and briefly mention what changed in `AGENTS.md` in your response. Do not ask for permission to keep it up to date.
+
+## Project brief
+
+**Resume Analyzer** is a portfolio/demo web app for job seekers. A user signs up with email and password, uploads a resume (PDF or `.docx`) and pastes a target job description. The backend extracts the resume text, sends the resume and job text to DeepSeek (`deepseek-v4-pro`) and returns structured feedback: an overall score out of 100, an ATS readiness score, scores for Tone & Style, Content, Structure and Skills, plus what works, what to improve, example rewrites and matched/missing keywords. Users can search and filter their past submissions and delete submissions or their account. There are no payments and no adoption target for v1.
+
+- **Repository:** one Git repository at the project root holds everything: `frontend/` (Next.js), `backend/` (Express + TypeScript) and `docs/`. Do not create separate or nested repositories.
+- **v1 scope:** English only, pasted job text only, text-based PDFs and `.docx`, search/filter list only (no compare view).
+- **Limits:** files up to 20 MB, 5 analyses per hour and 20 per day per user, analyses limited to 75 seconds, target average AI cost under $0.05 per analysis.
+- **Privacy:** users see only their own data; resumes are never logged; deleting a submission removes its stored file and results; deleting an account removes all data and files.
+
+## Project flow
+
+```mermaid
+flowchart TD
+    U["Job seeker"] -->|"Sign up or log in: email + password"| A["Neon Auth via Next.js proxy"]
+    A -->|"Session JWT sent as Bearer token"| F["Next.js frontend"]
+    F -->|"Dashboard: past submissions, search and filter"| L{"Submissions exist?"}
+    L -->|"No"| E["Empty state inviting first upload"]
+    L -->|"Yes"| S["List of submissions by company and job title"]
+    E --> N["Enter company, job title, pasted job description; upload PDF or .docx"]
+    S --> N
+    N -->|"POST /api/v1/submissions"| B["Express backend"]
+    B -->|"Verify JWT with jose; derive userId from sub"| B1["Auth + rate limit: 5/hour and 20/day per user"]
+    B1 -->|"Check size <= 20 MB, PDF/.docx signature"| V{"Valid file?"}
+    V -->|"No"| X["Clear validation error to user"]
+    V -->|"Yes"| T["Extract text: unpdf for PDF, mammoth for .docx"]
+    T --> Q{"Meaningful English text?"}
+    Q -->|"No: scanned PDF or non-English"| X
+    Q -->|"Yes"| ST[("Neon Object Storage: original file")]
+    ST --> DB[("Neon Postgres: metadata + status pending")]
+    DB --> AN["POST /api/v1/submissions/:id/analyze: status to analyzing"]
+    AN -->|"Extracted text only, no files"| AI["DeepSeek deepseek-v4-pro via AI SDK 6: Output.object + Zod, 75s limit"]
+    AI -->|"Timeout or invalid output or error"| FAIL["Mark submission failed; user can retry"]
+    AI -->|"Valid structured result"| OK["Save scores, tips, keywords; status complete"]
+    OK --> R["Results screen beside resume preview: PDF viewer or docx-preview"]
+    R --> D{"User action"}
+    D -->|"Delete submission"| DEL["Delete stored object + database rows"]
+    D -->|"Delete account"| ACC["Delete all user objects, database rows and Neon Auth user"]
+```
+
+## Behavioral guidelines
+
+Guidelines to reduce common LLM coding mistakes. Merge with the project-specific rules above as needed.
+
+**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
+
+### 1. Think Before Coding
+
+**Don't assume. Don't hide confusion. Surface tradeoffs.**
+
+Before implementing:
+
+- State your assumptions explicitly. If uncertain, ask.
+- If multiple interpretations exist, present them - don't pick silently.
+- If a simpler approach exists, say so. Push back when warranted.
+- If something is unclear, stop. Name what's confusing. Ask.
+
+### 2. Simplicity First
+
+**Minimum code that solves the problem. Nothing speculative.**
+
+- No features beyond what was asked.
+- No abstractions for single-use code.
+- No "flexibility" or "configurability" that wasn't requested.
+- No error handling for impossible scenarios.
+- If you write 200 lines and it could be 50, rewrite it.
+
+Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
+
+### 3. Goal-Driven Execution
+
+**Define success criteria. Loop until verified.**
+
+Transform tasks into verifiable goals:
+
+- "Add validation" → "Write tests for invalid inputs, then make them pass"
+- "Fix the bug" → "Write a test that reproduces it, then make it pass"
+- "Refactor X" → "Ensure tests pass before and after"
+
+For multi-step tasks, state a brief plan:
+
+```
+1. [Step] → verify: [check]
+2. [Step] → verify: [check]
+3. [Step] → verify: [check]
+```
+
+Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
