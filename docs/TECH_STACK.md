@@ -16,7 +16,7 @@ See `intent.md` for the problem, scope and success criteria.
 | Database           | Neon Postgres                                                               | ✅     |
 | Authentication     | Neon Auth (Managed Better Auth), email/password only                        | ✅     |
 | File storage       | Neon Object Storage (S3-compatible)                                         | ✅     |
-| Local development  | Neon dev branch (no local containers)                                       | ✅     |
+| Local development  | Docker Compose (`docker-compose.dev.yml`): Next.js frontend, Express backend and Postgres database services | ✅     |
 | CI                 | GitHub Actions (typecheck, lint, unit tests, build)                         | ✅     |
 | Agent instructions | `AGENTS.md`                                                                 | ✅     |
 

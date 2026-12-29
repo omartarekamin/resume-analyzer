@@ -9,6 +9,10 @@
 
 Read [`docs/intent.md`](docs/intent.md) as well when the task touches scope, users, constraints or success criteria. Do not generate code until you have read the relevant docs.
 
+## Git commits: DO NOT RUN
+
+**Never run `git commit`, `git push` or any other command that creates commits, after finishing a task or at any other time.** Leave all changes uncommitted in the working tree for the user to review and commit.
+
 ## Self-updating AGENTS.md (required)
 
 `AGENTS.md` is a living document and you are allowed and required to update it yourself. Update it without waiting for a separate request whenever:
@@ -33,6 +37,7 @@ When updating `AGENTS.md`:
 - **v1 scope:** English only, pasted job text only, text-based PDFs and `.docx`, search/filter list only (no compare view).
 - **Limits:** files up to 20 MB, 5 analyses per hour and 20 per day per user, analyses limited to 75 seconds, target average AI cost under $0.05 per analysis.
 - **Privacy:** users see only their own data; resumes are never logged; deleting a submission removes its stored file and results; deleting an account removes all data and files.
+- **Local development:** `docker-compose.dev.yml` runs three services: `frontend` and `backend` (built from `Dockerfile.dev`) and a local Postgres `database` service. The backend is minimal for now and exposes only `GET /api/health`, returning `{ "data": { "status": "ok" } }` without auth.
 
 ## Project flow
 
