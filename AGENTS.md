@@ -43,6 +43,8 @@ When updating `AGENTS.md`:
 - **Limits:** files up to 20 MB, 5 analyses per hour and 20 per day per user, analyses limited to 75 seconds, target average AI cost under $0.05 per analysis.
 - **Privacy:** users see only their own data; resumes are never logged; deleting a submission removes its stored file and results; deleting an account removes all data and files.
 - **Local development:** `docker-compose.dev.yml` runs three services: `frontend` and `backend` (built from `Dockerfile.dev`) and a local Postgres `database` service. The backend is minimal for now and exposes only `GET /api/health`, returning `{ "data": { "status": "ok" } }` without auth.
+- **Checks:** run `npm run check` from the repository root. It runs Prettier and ESLint (recommended TypeScript, React Hooks and accessibility rules, with maximum cyclomatic complexity 15 per function), `tsc`, `gitleaks` (allowing the git-ignored `.env`), unit tests with at least 80% coverage, and Playwright end-to-end tests, and fails if any check fails. `npm run check:quick` runs the same checks without the end-to-end tests. `npm run format` fixes formatting.
+- **Hooks:** the `lefthook` pre-commit hook formats staged files, then runs lint, typecheck and gitleaks (no tests). The OpenCode plugin at `.opencode/plugins/quality-gates/index.ts` blocks edits to `.env` files and runs `npm run check:quick` when an agent finishes a turn; on failure it sends the failure back once, then allows the agent to stop.
 
 ## Project flow
 

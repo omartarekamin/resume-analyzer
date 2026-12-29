@@ -30,7 +30,7 @@ For developers and AI agents. `TECH_STACK.md` says **what** we use; this file sa
 | Constants                  | UPPER_SNAKE_CASE | `MAX_FILE_BYTES`      |
 | DB tables and columns      | snake_case       | `submissions.user_id` |
 
-ESLint and Prettier are configured in both apps and must pass before merge. GitHub Actions CI runs typecheck, lint, unit tests and build on every pull request, with no real model calls. Comments explain why, not what.
+ESLint and Prettier are configured in both apps and must pass before merge. ESLint enforces the recommended TypeScript, React Hooks and accessibility rules, plus a maximum cyclomatic complexity of 15 per function. Unit tests must keep at least 80% coverage. From the repository root, `npm run check` runs Prettier, ESLint, `tsc`, `gitleaks`, coverage tests and Playwright E2E; `npm run check:quick` skips E2E; `npm run format` fixes formatting. GitHub Actions CI runs typecheck, lint, unit tests and build on every pull request, with no real model calls. Comments explain why, not what.
 
 ## 4. Frontend (Next.js)
 
@@ -135,9 +135,9 @@ backend/src/
 
 ## 9. Testing
 
-| Level      | Tool       | Covers                                  |
-| ---------- | ---------- | --------------------------------------- |
-| Unit       | Vitest     | Services, schemas, file checks, extraction, helpers |
+| Level      | Tool       | Covers                                                                     |
+| ---------- | ---------- | -------------------------------------------------------------------------- |
+| Unit       | Vitest     | Services, schemas, file checks, extraction, helpers                        |
 | End-to-end | Playwright | Sign-up, login, upload, results, search, delete submission, delete account |
 
 - Name tests by behavior: `rejects a renamed zip as docx`.
@@ -157,7 +157,7 @@ backend/src/
 A change is done when:
 
 - [ ] It meets the spec.
-- [ ] Type check, lint, tests and build pass locally and in CI.
+- [ ] `npm run check` and the build pass locally and in CI.
 - [ ] Errors and empty states are handled.
 - [ ] No secrets or personal data appear in code or logs.
 - [ ] Docs and `.env.example` are updated.

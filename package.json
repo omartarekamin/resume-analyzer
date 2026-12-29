@@ -1,0 +1,21 @@
+{
+  "name": "resume-analyzer",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "prepare": "lefthook install",
+    "format": "npm --prefix frontend run format && npm --prefix backend run format",
+    "format:check": "npm --prefix frontend run format:check && npm --prefix backend run format:check",
+    "lint": "npm --prefix frontend run lint && npm --prefix backend run lint",
+    "typecheck": "npm --prefix frontend run typecheck && npm --prefix backend run typecheck",
+    "test": "npm --prefix frontend run test && npm --prefix backend run test",
+    "test:e2e": "npm --prefix frontend run test:e2e",
+    "gitleaks": "gitleaks dir --config .gitleaks.toml --no-banner --redact .",
+    "check": "node scripts/check.mjs",
+    "check:quick": "node scripts/check.mjs --quick"
+  },
+  "devDependencies": {
+    "lefthook": "^2.3.3",
+    "prettier": "^3.10.3"
+  }
+}

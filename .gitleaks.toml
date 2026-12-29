@@ -1,0 +1,20 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Ignore local environment files that are git-ignored"
+paths = [
+  '''(^|/)\.env$''',
+  '''(^|/)\.env\.local$''',
+]
+
+[[allowlists]]
+description = "Ignore dependencies and generated build or test output"
+paths = [
+  '''(^|/)node_modules/''',
+  '''(^|/)\.next/''',
+  '''(^|/)dist/''',
+  '''(^|/)coverage/''',
+  '''(^|/)playwright-report/''',
+  '''(^|/)test-results/''',
+]

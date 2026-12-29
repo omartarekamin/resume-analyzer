@@ -1,0 +1,27 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  listen: vi.fn((port: number, callback: () => void) => {
+    callback();
+    return { port };
+  }),
+  logInfo: vi.fn(),
+}));
+
+vi.mock('./app.js', () => ({ app: { listen: mocks.listen } }));
+vi.mock('./lib/logger.js', () => ({ logInfo: mocks.logInfo }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.resetModules();
+});
+
+describe('backend entrypoint', () => {
+  it('starts listening and logs the port', async () => {
+    await import('./index.js');
+    const { env } = await import('./config/env.js');
+
+    expect(mocks.listen).toHaveBeenCalledWith(env.PORT, expect.any(Function));
+    expect(mocks.logInfo).toHaveBeenCalledWith('backend listening', { port: env.PORT });
+  });
+});
