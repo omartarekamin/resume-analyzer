@@ -31,7 +31,8 @@ See `intent.md` for the problem, scope and success criteria.
 | Schema validation and structured AI output | Zod                                                           | ✅     |
 | PDF text extraction                        | `unpdf`                                                       | ✅     |
 | DOCX text extraction                       | `mammoth` (`extractRawText`)                                  | ✅     |
-| File uploads                               | Multer (`memoryStorage`)                                      | ✅     |
+| File uploads (backend)                     | Multer (`memoryStorage`)                                      | ✅     |
+| Resume dropzone (frontend)                 | `react-dropzone` (drag-and-drop or click to upload)           | ✅     |
 | Rate limiting                              | `express-rate-limit`                                          | ✅     |
 | Word preview in the browser                | `docx-preview`                                                | ✅     |
 | Unit tests                                 | Vitest                                                        | ✅     |
@@ -90,6 +91,7 @@ See `intent.md` for the problem, scope and success criteria.
 
 ## Uploads and analysis
 
+- The frontend resume upload field uses `react-dropzone` so the user can drag and drop a file or click the field to pick one. It accepts a single PDF or `.docx` up to 20 MB, shows the selected file with a way to remove or replace it, and works with the keyboard. Client-side checks are only for feedback; the backend still validates the bytes.
 - Multer uses `memoryStorage` with `limits: { fileSize: 20 * 1024 * 1024, files: 1 }`.
 - Accept only PDF (`application/pdf`) and `.docx` (`application/vnd.openxmlformats-officedocument.wordprocessingml.document`), and check the bytes before storing: `%PDF-` for PDF; ZIP signature plus a `word/document.xml` entry for `.docx`.
 - Extract text after the file check passes, before storing or calling the model. Reject PDFs with no meaningful extracted text; there is no OCR in v1.

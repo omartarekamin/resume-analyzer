@@ -7,7 +7,11 @@
 - [`docs/CODING_STANDARDS.md`](docs/CODING_STANDARDS.md) — how we write code
 - [`docs/TECH_STACK.md`](docs/TECH_STACK.md) — what we use; if the docs disagree, `TECH_STACK.md` wins
 
-Read [`docs/intent.md`](docs/intent.md) as well when the task touches scope, users, constraints or success criteria. Do not generate code until you have read the relevant docs.
+Read [`docs/spec.md`](docs/spec.md) as well when the task touches scope, users, requirements, constraints, design or success criteria. Do not generate code until you have read the relevant docs.
+
+## Environment files: DO NOT READ OR EDIT
+
+**Never read, print or edit `.env` files. Use `.env.example` for variable names.**
 
 ## Git commits: DO NOT RUN
 
@@ -18,7 +22,7 @@ Read [`docs/intent.md`](docs/intent.md) as well when the task touches scope, use
 `AGENTS.md` is a living document and you are allowed and required to update it yourself. Update it without waiting for a separate request whenever:
 
 - The user states a new decision, scope change, constraint, limit, flow change or success criterion in a prompt.
-- Any file in `docs/` (`intent.md`, `TECH_STACK.md`, `CODING_STANDARDS.md`) changes in a way that affects the brief, scope, limits, privacy, mandatory reading list or flow diagram.
+- Any file in `docs/` (`intent.md`, `spec.md`, `TECH_STACK.md`, `CODING_STANDARDS.md`) changes in a way that affects the brief, scope, limits, privacy, mandatory reading list or flow diagram.
 - A new doc, service, tool or architectural rule is added that agents must know before writing code.
 
 When updating `AGENTS.md`:
@@ -48,7 +52,7 @@ flowchart TD
     F -->|"Dashboard: past submissions, search and filter"| L{"Submissions exist?"}
     L -->|"No"| E["Empty state inviting first upload"]
     L -->|"Yes"| S["List of submissions by company and job title"]
-    E --> N["Enter company, job title, pasted job description; upload PDF or .docx"]
+    E --> N["Enter company, job title, pasted job description; drop or click to upload PDF or .docx via react-dropzone"]
     S --> N
     N -->|"POST /api/v1/submissions"| B["Express backend"]
     B -->|"Verify JWT with jose; derive userId from sub"| B1["Auth + rate limit: 5/hour and 20/day per user"]

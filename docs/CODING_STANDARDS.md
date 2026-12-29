@@ -1,6 +1,6 @@
 # Coding Guidelines: Resume Analyzer
 
-For developers and AI agents. `TECH_STACK.md` says **what** we use; this file says **how** we write it. If they disagree, `TECH_STACK.md` wins. All three docs live in `docs/`.
+For developers and AI agents. `TECH_STACK.md` says **what** we use; this file says **how** we write it. If they disagree, `TECH_STACK.md` wins. All docs live in `docs/`.
 
 ## 1. Principles
 
@@ -60,6 +60,7 @@ frontend/
 **UI**
 
 - Use shadcn/ui first. Style with Tailwind and theme tokens, not hard-coded colors.
+- The resume upload field uses `react-dropzone` (drag-and-drop or click to upload), accepting one PDF or `.docx` up to 20 MB. Show the selected file with remove/replace actions and keep it keyboard accessible.
 - Use semantic HTML, labelled inputs, keyboard access and visible focus.
 - Never show score status by color alone; add text or an icon.
 - Layouts work from 360 px wide upward.

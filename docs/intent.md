@@ -56,7 +56,7 @@ A web app where a job seeker uploads a resume, adds the target job, and gets cle
 | Neon Object Storage                       | Original resumes and previews (private bucket)                             |
 | Local dev containers                      | Docker Compose services for frontend, backend and Postgres for local development |
 | GitHub Actions                            | CI checks on pull requests                                                 |
-| `docs/`                                   | `intent.md`, `CODING_STANDARDS.md`, `TECH_STACK.md`                        |
+| `docs/`                                   | `intent.md`, `spec.md`, `CODING_STANDARDS.md`, `TECH_STACK.md`             |
 | `AGENTS.md`                               | Project rules for AI coding agents                                         |
 
 ## Constraints
