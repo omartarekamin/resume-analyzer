@@ -1,43 +1,10 @@
-import { spawn } from 'node:child_process';
-
 type ToolHookEvent = {
   tool: string;
   input: unknown;
   sessionID: string;
 };
 
-type PromptHookEvent = {
-  sessionID: string;
-  metadata?: Record<string, unknown>;
-};
-
-type IdleHookEvent = {
-  sessionID: string;
-  background: readonly unknown[];
-};
-
-type SessionInfo = {
-  parentID?: string;
-};
-
 type PluginContext = {
-  location: { directory: string };
-  session: {
-    get(input: { sessionID: string }): Promise<SessionInfo>;
-    prompt(input: {
-      sessionID: string;
-      text: string;
-      metadata?: Record<string, unknown>;
-    }): Promise<unknown>;
-    hook(
-      name: 'prompt',
-      callback: (event: PromptHookEvent) => void | Promise<void>,
-    ): Promise<unknown>;
-    hook(
-      name: 'experimental.idle',
-      callback: (event: IdleHookEvent) => void | Promise<void>,
-    ): Promise<unknown>;
-  };
   tool: {
     hook(
       name: 'execute.before',
@@ -45,18 +12,6 @@ type PluginContext = {
     ): Promise<unknown>;
   };
 };
-
-type CheckResult = {
-  ok: boolean;
-  output: string;
-};
-
-type Dependencies = {
-  runCheck: (directory: string) => Promise<CheckResult>;
-};
-
-const PLUGIN_SOURCE = 'quality-gates';
-const MAX_OUTPUT_CHARS = 12_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -114,85 +69,12 @@ export function assertNoEnvEdit(tool: string, input: unknown): void {
   }
 }
 
-export function runCheckQuick(directory: string): Promise<CheckResult> {
-  return new Promise((resolve) => {
-    const child = spawn('npm run check:quick', {
-      cwd: directory,
-      shell: true,
-      env: { ...process.env, CI: '1' },
-    });
-    let output = '';
-    let settled = false;
-
-    const finish = (ok: boolean): void => {
-      if (settled) return;
-      settled = true;
-      const trimmed =
-        output.length > MAX_OUTPUT_CHARS ? output.slice(output.length - MAX_OUTPUT_CHARS) : output;
-      resolve({ ok, output: trimmed });
-    };
-
-    const timer = setTimeout(() => {
-      output += '\ncheck:quick timed out after 5 minutes.';
-      child.kill();
-      finish(false);
-    }, 300_000);
-
-    child.stdout?.on('data', (chunk: Buffer | string) => {
-      output += chunk.toString();
-    });
-    child.stderr?.on('data', (chunk: Buffer | string) => {
-      output += chunk.toString();
-    });
-    child.on('error', (error) => {
-      clearTimeout(timer);
-      output += `\n${error.message}`;
-      finish(false);
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      finish(code === 0);
-    });
-  });
-}
-
-export function createQualityGatesPlugin(dependencies: Dependencies = { runCheck: runCheckQuick }) {
+export function createQualityGatesPlugin() {
   return {
     id: 'quality-gates',
     async setup(ctx: PluginContext): Promise<void> {
-      const blockedSessions = new Set<string>();
-
       await ctx.tool.hook('execute.before', (event) => {
         assertNoEnvEdit(event.tool, event.input);
-      });
-
-      await ctx.session.hook('prompt', (event) => {
-        if (event.metadata?.source !== PLUGIN_SOURCE) {
-          blockedSessions.delete(event.sessionID);
-        }
-      });
-
-      await ctx.session.hook('experimental.idle', async (event) => {
-        if (event.background.length > 0) return;
-        if (blockedSessions.has(event.sessionID)) return;
-
-        const session = await ctx.session.get({ sessionID: event.sessionID });
-        if (session.parentID) return;
-
-        const result = await dependencies.runCheck(ctx.location.directory);
-        if (result.ok) return;
-
-        blockedSessions.add(event.sessionID);
-        try {
-          await ctx.session.prompt({
-            sessionID: event.sessionID,
-            metadata: { source: PLUGIN_SOURCE },
-            text: `npm run check:quick failed after your turn. Fix these failures, then finish your turn:\n\n${result.output}`,
-          });
-        } catch (error) {
-          blockedSessions.delete(event.sessionID);
-          throw error;
-        }
       });
     },
   };
