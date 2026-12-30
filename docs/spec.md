@@ -17,11 +17,11 @@ The v1 product is free, English-only and text-based. There are no payments, no a
 
 ## 2. Users and user journey
 
-| User | Need |
-| --- | --- |
+| User                 | Need                                                                            |
+| -------------------- | ------------------------------------------------------------------------------- |
 | Job seeker (primary) | Clear, honest feedback for a specific role and a simple history of past reviews |
-| Business owner | Reliable demo, useful feedback, average AI cost under $0.05 per analysis |
-| Developer / operator | A small system that is easy to run, monitor, secure and fix |
+| Business owner       | Reliable demo, useful feedback, average AI cost under $0.05 per analysis        |
+| Developer / operator | A small system that is easy to run, monitor, secure and fix                     |
 
 **Primary flow**
 
@@ -57,7 +57,7 @@ The v1 product is free, English-only and text-based. There are no payments, no a
 - **FR-2.4** The backend accepts only:
   - PDF: file starts with `%PDF-`;
   - `.docx`: ZIP signature plus a `word/document.xml` entry.
-  Legacy `.doc`, image files, renamed archives and mismatched content are rejected.
+    Legacy `.doc`, image files, renamed archives and mismatched content are rejected.
 - **FR-2.5** After file validation, the backend extracts text with `unpdf` for PDF and `mammoth.extractRawText` for `.docx`, then normalises whitespace.
 - **FR-2.6** PDFs with no meaningful extracted text, such as scans or photos, are rejected with a clear message. OCR is out of scope and no model call is made.
 - **FR-2.7** Non-English resumes are rejected with a clear message that only English is supported. A resume whose extracted text is longer than 50,000 characters is rejected with a clear message.
@@ -115,14 +115,14 @@ The v1 product is free, English-only and text-based. There are no payments, no a
   - deletes the stored object and verifies it is gone;
   - then deletes the submission row and its result row; and
   - returns a not-found error for another user's submission.
-  If object deletion fails, the row is kept and the user can retry.
+    If object deletion fails, the row is kept and the user can retry.
 - **FR-6.2** Deleting an account:
   - requires explicit confirmation in the UI;
   - deletes every stored object under the user's `<userId>/` prefix and verifies they are gone;
   - deletes all of the user's submission and result rows;
   - deletes the Neon Auth user through the Neon Auth server API; and
   - signs the user out and returns them to login.
-  Work stops before the database step if object deletion fails, and before the auth step if database deletion fails, so the operation can be retried safely.
+    Work stops before the database step if object deletion fails, and before the auth step if database deletion fails, so the operation can be retried safely.
 - **FR-6.3** Resumes, job descriptions and results are kept until the user deletes the submission or account. There is no automatic expiry.
 - **FR-6.4** No user can read, preview, analyze or delete another user's submission. Requests for records not owned by the caller return `404`, not `403`.
 
@@ -132,21 +132,21 @@ The v1 product is free, English-only and text-based. There are no payments, no a
 
 ## 4. Non-functional requirements
 
-| Area | Requirement | Verification |
-| --- | --- | --- |
-| Completion | At least 95% of valid uploads produce a full result | Real-model test set and logs |
-| Speed | 90% of analyses finish within 60 seconds; no analysis runs past 75 seconds | Analysis logs; timeout tests |
-| First value | A new user gets first feedback within 3 minutes without help | Playwright flow and usability check |
-| Consistency | Re-running the same resume and job changes the overall score by 5 points or less | Separate real-model repeat test |
-| Format parity | The same resume as PDF and `.docx` scores within 5 points | Separate real-model parity check |
-| Accuracy | Owner and developer independently agree with at least 80% of tips on 20 anonymized resumes | Manual review record |
-| Honesty | No invented experience, skills, dates or figures in the test set | Manual review record |
-| Cost | Average AI cost per analysis stays under $0.05 | Token and estimated-cost logs |
-| Privacy | Users can access only their own data; deletion removes objects and database rows | Unit, E2E and manual tests |
-| Accessibility | Semantic HTML, labelled inputs, keyboard access, visible focus, text or icon with color, works from 360 px wide | E2E and manual check |
-| Languages | English only. Non-English resumes are rejected with a clear message. Arabic is planned for v2. | Extraction tests |
-| Local development | `docker-compose.dev.yml` runs frontend, backend and local Postgres; only health is public before feature work | Compose health check |
-| CI | GitHub Actions runs typecheck, lint, unit tests and build on pull requests with no real model calls | Workflow run |
+| Area              | Requirement                                                                                                     | Verification                        |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Completion        | At least 95% of valid uploads produce a full result                                                             | Real-model test set and logs        |
+| Speed             | 90% of analyses finish within 60 seconds; no analysis runs past 75 seconds                                      | Analysis logs; timeout tests        |
+| First value       | A new user gets first feedback within 3 minutes without help                                                    | Playwright flow and usability check |
+| Consistency       | Re-running the same resume and job changes the overall score by 5 points or less                                | Separate real-model repeat test     |
+| Format parity     | The same resume as PDF and `.docx` scores within 5 points                                                       | Separate real-model parity check    |
+| Accuracy          | Owner and developer independently agree with at least 80% of tips on 20 anonymized resumes                      | Manual review record                |
+| Honesty           | No invented experience, skills, dates or figures in the test set                                                | Manual review record                |
+| Cost              | Average AI cost per analysis stays under $0.05                                                                  | Token and estimated-cost logs       |
+| Privacy           | Users can access only their own data; deletion removes objects and database rows                                | Unit, E2E and manual tests          |
+| Accessibility     | Semantic HTML, labelled inputs, keyboard access, visible focus, text or icon with color, works from 360 px wide | E2E and manual check                |
+| Languages         | English only. Non-English resumes are rejected with a clear message. Arabic is planned for v2.                  | Extraction tests                    |
+| Local development | `docker-compose.dev.yml` runs frontend, backend and local Postgres; only health is public before feature work   | Compose health check                |
+| CI                | GitHub Actions runs typecheck, lint, unit tests and build on pull requests with no real model calls             | Workflow run                        |
 
 **Technical constraints**
 
@@ -178,14 +178,14 @@ Browser
                          '-- AI SDK 6 ------> DeepSeek deepseek-v4-pro
 ```
 
-| Component | Responsibility |
-| --- | --- |
-| Next.js frontend | Auth UI, dashboard, new-analysis form, results and preview, account settings, API client |
-| Express backend | Auth verification, rate limiting, validation, text extraction, model calls, storage, persistence, deletion |
-| Neon Auth | Email/password accounts, sessions and account deletion |
-| Neon Postgres | Submission metadata, job details, status and structured results |
-| Neon Object Storage | Original resume files in a private bucket |
-| DeepSeek via AI SDK 6 | Structured resume analysis from extracted text only |
+| Component             | Responsibility                                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Next.js frontend      | Auth UI, dashboard, new-analysis form, results and preview, account settings, API client                   |
+| Express backend       | Auth verification, rate limiting, validation, text extraction, model calls, storage, persistence, deletion |
+| Neon Auth             | Email/password accounts, sessions and account deletion                                                     |
+| Neon Postgres         | Submission metadata, job details, status and structured results                                            |
+| Neon Object Storage   | Original resume files in a private bucket                                                                  |
+| DeepSeek via AI SDK 6 | Structured resume analysis from extracted text only                                                        |
 
 **Backend module boundaries**
 
@@ -201,22 +201,22 @@ User identity is owned by Neon Auth. The app database stores the Neon Auth `sub`
 
 **`submissions`**
 
-| Column | Type | Rules |
-| --- | --- | --- |
-| `id` | uuid | Primary key, default `gen_random_uuid()` |
-| `user_id` | text | Not null; Neon Auth `sub` |
-| `company_name` | text | Not null |
-| `job_title` | text | Not null |
-| `job_description` | text | Not null |
-| `file_key` | text | Not null, unique; `<user_id>/<uuid>.<ext>` |
-| `file_name` | text | Not null; original filename for display only |
-| `file_size` | integer | Not null; bytes |
-| `mime_type` | text | Not null; PDF or DOCX MIME type |
-| `status` | text | Not null, default `pending`; one of `pending`, `analyzing`, `complete`, `failed` |
-| `analyzing_started_at` | timestamptz | Nullable; set when status becomes `analyzing` |
-| `failure_code` | text | Nullable; `timeout`, `invalid_output`, `provider_error`, `extraction_failed` or `interrupted` |
-| `created_at` | timestamptz | Not null, default now |
-| `updated_at` | timestamptz | Not null, default now |
+| Column                 | Type        | Rules                                                                                         |
+| ---------------------- | ----------- | --------------------------------------------------------------------------------------------- |
+| `id`                   | uuid        | Primary key, default `gen_random_uuid()`                                                      |
+| `user_id`              | text        | Not null; Neon Auth `sub`                                                                     |
+| `company_name`         | text        | Not null                                                                                      |
+| `job_title`            | text        | Not null                                                                                      |
+| `job_description`      | text        | Not null                                                                                      |
+| `file_key`             | text        | Not null, unique; `<user_id>/<uuid>.<ext>`                                                    |
+| `file_name`            | text        | Not null; original filename for display only                                                  |
+| `file_size`            | integer     | Not null; bytes                                                                               |
+| `mime_type`            | text        | Not null; PDF or DOCX MIME type                                                               |
+| `status`               | text        | Not null, default `pending`; one of `pending`, `analyzing`, `complete`, `failed`              |
+| `analyzing_started_at` | timestamptz | Nullable; set when status becomes `analyzing`                                                 |
+| `failure_code`         | text        | Nullable; `timeout`, `invalid_output`, `provider_error`, `extraction_failed` or `interrupted` |
+| `created_at`           | timestamptz | Not null, default now                                                                         |
+| `updated_at`           | timestamptz | Not null, default now                                                                         |
 
 Indexes:
 
@@ -226,31 +226,31 @@ Indexes:
 
 **`analysis_results`**
 
-| Column | Type | Rules |
-| --- | --- | --- |
-| `id` | uuid | Primary key, default `gen_random_uuid()` |
-| `submission_id` | uuid | Not null, unique, references `submissions(id)` on delete cascade |
-| `prompt_version` | text | Not null |
-| `model` | text | Not null; `deepseek-v4-pro` |
-| `overall_score` | smallint | Not null, check 0-100; mirrors `result.feedback.overallScore` for list queries |
-| `result` | jsonb | Not null; full validated `AnalysisResult` (`feedback`, `keywords`, `exampleRewrites`) |
-| `created_at` | timestamptz | Not null, default now |
-| `updated_at` | timestamptz | Not null, default now |
+| Column           | Type        | Rules                                                                                 |
+| ---------------- | ----------- | ------------------------------------------------------------------------------------- |
+| `id`             | uuid        | Primary key, default `gen_random_uuid()`                                              |
+| `submission_id`  | uuid        | Not null, unique, references `submissions(id)` on delete cascade                      |
+| `prompt_version` | text        | Not null                                                                              |
+| `model`          | text        | Not null; `deepseek-v4-pro`                                                           |
+| `overall_score`  | smallint    | Not null, check 0-100; mirrors `result.feedback.overallScore` for list queries        |
+| `result`         | jsonb       | Not null; full validated `AnalysisResult` (`feedback`, `keywords`, `exampleRewrites`) |
+| `created_at`     | timestamptz | Not null, default now                                                                 |
+| `updated_at`     | timestamptz | Not null, default now                                                                 |
 
 One submission has at most one result. A retry replaces the result only after a valid new result exists.
 
 **Status rules**
 
-| From | Event | To | Notes |
-| --- | --- | --- | --- |
-| - | Upload accepted | `pending` | Row and object saved |
-| `pending` | Analyze accepted | `analyzing` | Conditional update; set `analyzing_started_at` |
-| `failed` | Retry accepted | `analyzing` | Conditional update; clear `failure_code` |
-| `analyzing` | Valid result saved | `complete` | Result and status written in one transaction |
-| `analyzing` | Timeout or error | `failed` | Save failure code; clear `analyzing_started_at` |
-| `analyzing` | Stale read or startup recovery | `failed` | Failure code `interrupted` |
-| `pending`, `failed`, `complete` | Delete | Row removed | Object deleted first |
-| `analyzing` | Delete | Row removed | Object and rows removed; active request cannot save after row deletion |
+| From                            | Event                          | To          | Notes                                                                  |
+| ------------------------------- | ------------------------------ | ----------- | ---------------------------------------------------------------------- |
+| -                               | Upload accepted                | `pending`   | Row and object saved                                                   |
+| `pending`                       | Analyze accepted               | `analyzing` | Conditional update; set `analyzing_started_at`                         |
+| `failed`                        | Retry accepted                 | `analyzing` | Conditional update; clear `failure_code`                               |
+| `analyzing`                     | Valid result saved             | `complete`  | Result and status written in one transaction                           |
+| `analyzing`                     | Timeout or error               | `failed`    | Save failure code; clear `analyzing_started_at`                        |
+| `analyzing`                     | Stale read or startup recovery | `failed`    | Failure code `interrupted`                                             |
+| `pending`, `failed`, `complete` | Delete                         | Row removed | Object deleted first                                                   |
+| `analyzing`                     | Delete                         | Row removed | Object and rows removed; active request cannot save after row deletion |
 
 A conditional update from `pending` or `failed` to `analyzing` prevents double analysis. Never hold a database transaction open during a model or storage call. All schema changes go through Drizzle migrations.
 
@@ -262,16 +262,16 @@ Every route except `GET /api/health` verifies the bearer token and scopes data t
 
 **Endpoints**
 
-| Method | Path | Purpose | Success |
-| --- | --- | --- | --- |
-| `GET` | `/api/health` | Public health check | `200 { data: { status: "ok" } }` |
-| `GET` | `/api/v1/submissions` | List own submissions, newest first | `200 { data: { items, pagination } }` |
-| `POST` | `/api/v1/submissions` | Create a submission from multipart form data | `201 { data: SubmissionDetail }` |
-| `GET` | `/api/v1/submissions/:id` | Read one own submission and result | `200 { data: SubmissionDetail }` |
-| `POST` | `/api/v1/submissions/:id/analyze` | Analyze or retry; waits for final result | `200 { data: SubmissionDetail }` |
-| `DELETE` | `/api/v1/submissions/:id` | Delete own submission, object and rows | `200 { data: { id } }` |
-| `GET` | `/api/v1/submissions/:id/file` | Stream own original file for preview | `200` binary body |
-| `DELETE` | `/api/v1/account` | Delete own files, rows and Neon Auth user | `200 { data: { deleted: true } }` |
+| Method   | Path                              | Purpose                                      | Success                               |
+| -------- | --------------------------------- | -------------------------------------------- | ------------------------------------- |
+| `GET`    | `/api/health`                     | Public health check                          | `200 { data: { status: "ok" } }`      |
+| `GET`    | `/api/v1/submissions`             | List own submissions, newest first           | `200 { data: { items, pagination } }` |
+| `POST`   | `/api/v1/submissions`             | Create a submission from multipart form data | `201 { data: SubmissionDetail }`      |
+| `GET`    | `/api/v1/submissions/:id`         | Read one own submission and result           | `200 { data: SubmissionDetail }`      |
+| `POST`   | `/api/v1/submissions/:id/analyze` | Analyze or retry; waits for final result     | `200 { data: SubmissionDetail }`      |
+| `DELETE` | `/api/v1/submissions/:id`         | Delete own submission, object and rows       | `200 { data: { id } }`                |
+| `GET`    | `/api/v1/submissions/:id/file`    | Stream own original file for preview         | `200` binary body                     |
+| `DELETE` | `/api/v1/account`                 | Delete own files, rows and Neon Auth user    | `200 { data: { deleted: true } }`     |
 
 **Create submission request** (`multipart/form-data`):
 
@@ -364,22 +364,22 @@ When status is `complete`, `feedback`, `keywords` and `exampleRewrites` hold the
 
 **Error codes**
 
-| HTTP | Code | When |
-| --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | Invalid or missing fields, malformed multipart request |
-| 401 | `UNAUTHORIZED` | Missing, expired or invalid token |
-| 404 | `NOT_FOUND` | Submission does not exist or belongs to another user |
-| 409 | `ANALYSIS_IN_PROGRESS` | Submission is already `analyzing` |
-| 409 | `ANALYSIS_ALREADY_COMPLETE` | Submission is already `complete` |
-| 413 | `FILE_TOO_LARGE` | File exceeds 20 MiB |
-| 422 | `UNSUPPORTED_FILE` | Wrong extension, MIME type or file signature; legacy `.doc` |
-| 422 | `UNREADABLE_RESUME` | No meaningful extracted text, such as a scanned PDF |
-| 422 | `NON_ENGLISH_RESUME` | Resume is not in English |
-| 422 | `RESUME_TOO_LONG` | Extracted resume text exceeds 50,000 characters |
-| 429 | `RATE_LIMITED` | Analyze rate limit exceeded; message states the limit and retry window |
-| 502 | `ANALYSIS_FAILED` | Provider error, invalid model output or re-extraction failure |
-| 504 | `ANALYSIS_TIMEOUT` | Model call exceeded 75 seconds |
-| 500 | `INTERNAL_ERROR` | Unexpected server error; no stack trace or database detail |
+| HTTP | Code                        | When                                                                   |
+| ---- | --------------------------- | ---------------------------------------------------------------------- |
+| 400  | `VALIDATION_ERROR`          | Invalid or missing fields, malformed multipart request                 |
+| 401  | `UNAUTHORIZED`              | Missing, expired or invalid token                                      |
+| 404  | `NOT_FOUND`                 | Submission does not exist or belongs to another user                   |
+| 409  | `ANALYSIS_IN_PROGRESS`      | Submission is already `analyzing`                                      |
+| 409  | `ANALYSIS_ALREADY_COMPLETE` | Submission is already `complete`                                       |
+| 413  | `FILE_TOO_LARGE`            | File exceeds 20 MiB                                                    |
+| 422  | `UNSUPPORTED_FILE`          | Wrong extension, MIME type or file signature; legacy `.doc`            |
+| 422  | `UNREADABLE_RESUME`         | No meaningful extracted text, such as a scanned PDF                    |
+| 422  | `NON_ENGLISH_RESUME`        | Resume is not in English                                               |
+| 422  | `RESUME_TOO_LONG`           | Extracted resume text exceeds 50,000 characters                        |
+| 429  | `RATE_LIMITED`              | Analyze rate limit exceeded; message states the limit and retry window |
+| 502  | `ANALYSIS_FAILED`           | Provider error, invalid model output or re-extraction failure          |
+| 504  | `ANALYSIS_TIMEOUT`          | Model call exceeded 75 seconds                                         |
+| 500  | `INTERNAL_ERROR`            | Unexpected server error; no stack trace or database detail             |
 
 The central error handler maps errors to this format. Validation failures do not log file contents. On analyze failure, the submission is marked `failed` before the error response is sent. Rate limiting runs after auth, keyed by user ID, and rejected requests do not call the model or change status.
 
@@ -472,15 +472,15 @@ The extraction service returns normalised text only. Resume text is not saved to
 
 **Routes**
 
-| Route | Access | Purpose |
-| --- | --- | --- |
-| `/` | Public | Redirect to `/dashboard` with a session, otherwise `/login` |
-| `/login` | Public | Email and password sign-in |
-| `/sign-up` | Public | Email and password sign-up |
-| `/dashboard` | Auth | Submission card grid, search, pagination, empty and error states |
-| `/submissions/new` | Auth | New-analysis form and upload |
-| `/submissions/[id]` | Auth | Results with Overview and Feedback details views, preview, status, retry and delete |
-| `/account` | Auth | Account email, sign out and delete account |
+| Route               | Access | Purpose                                                                             |
+| ------------------- | ------ | ----------------------------------------------------------------------------------- |
+| `/`                 | Public | Redirect to `/dashboard` with a session, otherwise `/login`                         |
+| `/login`            | Public | Email and password sign-in                                                          |
+| `/sign-up`          | Public | Email and password sign-up                                                          |
+| `/dashboard`        | Auth   | Submission card grid, search, pagination, empty and error states                    |
+| `/submissions/new`  | Auth   | New-analysis form and upload                                                        |
+| `/submissions/[id]` | Auth   | Results with Overview and Feedback details views, preview, status, retry and delete |
+| `/account`          | Auth   | Account email, sign out and delete account                                          |
 
 The app shell has a header with the product name, links to Dashboard, New analysis and Account, and a compact mobile navigation. All screens work from 360 px upward.
 
@@ -518,7 +518,7 @@ The app shell has a header with the product name, links to Dashboard, New analys
 
 **Dashboard**
 
-- Search field labelled "Search by company or job title" with a 300 ms debounce. The query and page are in the URL.
+- Search field labelled "Search by company or job title" with a 500 ms debounce. The query and page are in the URL.
 - On desktop, submissions appear in a three-column card grid, newest first; below the desktop breakpoint the cards stack in one column. Each card is a link to the detail screen and shows company, job title, file name, created date, status, a small resume preview or state panel, and an overall score ring when complete.
 - Pending, analyzing and failed cards show their state with text, an icon and the matching action label: "Start analysis", "View progress" or "Retry analysis".
 - Empty state: centered explanation and a single "New analysis" button.
@@ -553,15 +553,15 @@ The MVP frontend uses the Mock 1 "Aurora Flow" direction. The reference pages ar
 
 **Colors**
 
-| Token | Value | Text on color | Use |
-| --- | --- | --- | --- |
-| Sea Green | `#06D6A0` | Midnight `#073B4C` | Primary actions, overall score accent |
-| Marigold | `#FFC145` | Midnight `#073B4C` | Secondary accent, second chart or category color |
-| Coral | `#F78C6B` | Midnight `#073B4C` | Tertiary accent, third chart or category color |
-| Cerulean | `#118AB2` | White `#FFFFFF` | Information, fourth chart or category color |
-| Raspberry | `#EF476F` | White `#FFFFFF` | Alerts, missing keywords, destructive actions |
-| Midnight | `#073B4C` | - | Ink on light backgrounds |
-| Sea Mist | `#CDD8DB` | - | Ink on dark backgrounds |
+| Token     | Value     | Text on color      | Use                                              |
+| --------- | --------- | ------------------ | ------------------------------------------------ |
+| Sea Green | `#06D6A0` | Midnight `#073B4C` | Primary actions, overall score accent            |
+| Marigold  | `#FFC145` | Midnight `#073B4C` | Secondary accent, second chart or category color |
+| Coral     | `#F78C6B` | Midnight `#073B4C` | Tertiary accent, third chart or category color   |
+| Cerulean  | `#118AB2` | White `#FFFFFF`    | Information, fourth chart or category color      |
+| Raspberry | `#EF476F` | White `#FFFFFF`    | Alerts, missing keywords, destructive actions    |
+| Midnight  | `#073B4C` | -                  | Ink on light backgrounds                         |
+| Sea Mist  | `#CDD8DB` | -                  | Ink on dark backgrounds                          |
 
 Use Sea Green, Marigold and Coral when three items sit side by side, such as score bars or category markers. Add Cerulean as the fourth and Raspberry as the fifth. Do not use the bright accents for small body text. Use Midnight or Sea Mist for body copy, and use darkened accent variants on light backgrounds or lightened variants on dark backgrounds when accent-colored text is needed. Check contrast for every text and control state.
 
@@ -569,11 +569,11 @@ Tip types always show a text label and icon: "Good" for `good` tips and "Improve
 
 **Surfaces and shape**
 
-| Token | Light mode | Dark mode |
-| --- | --- | --- |
-| Page background | `#F0F4F5` | `#04232E` |
-| Panels and cards | White `#FFFFFF` | Black `#000000` |
-| Card text | Midnight `#073B4C` | Sea Mist `#CDD8DB` |
+| Token            | Light mode         | Dark mode          |
+| ---------------- | ------------------ | ------------------ |
+| Page background  | `#F0F4F5`          | `#04232E`          |
+| Panels and cards | White `#FFFFFF`    | Black `#000000`    |
+| Card text        | Midnight `#073B4C` | Sea Mist `#CDD8DB` |
 
 - Rounded panels and cards with no outline.
 - Do not use a border on one edge of a panel or a single line across the top of a page.
@@ -607,12 +607,12 @@ Tip types always show a text label and icon: "Good" for `good` tips and "Improve
 
 ## 6. Testing and verification
 
-| Level | Tool | Coverage |
-| --- | --- | --- |
-| Unit | Vitest | Zod schemas, file checks (renamed zip, `.doc`, wrong bytes, size), extraction (scanned PDF, `.docx`, non-English), result bounds, score groups and tip types, status transitions, stale rows, rate limits, search escaping and pagination, ownership `404`, deletion order |
-| End-to-end | Playwright with `AI_PROVIDER=fake` | Sign up, log in, upload PDF and `.docx`, analyzing to results, preview, search and filter, delete submission, delete account, 360 px layout, keyboard upload |
-| CI | GitHub Actions | Typecheck, lint, unit tests and build on pull requests; no real model calls |
-| Real-model checks | Separate manual/scripted run against `deepseek-v4-pro` | 20 anonymized resumes: independent tip agreement at least 80%, no invented experience or figures, repeat-score change at most 5 points, PDF/`.docx` gap at most 5 points, average cost under $0.05 |
+| Level             | Tool                                                   | Coverage                                                                                                                                                                                                                                                                   |
+| ----------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit              | Vitest                                                 | Zod schemas, file checks (renamed zip, `.doc`, wrong bytes, size), extraction (scanned PDF, `.docx`, non-English), result bounds, score groups and tip types, status transitions, stale rows, rate limits, search escaping and pagination, ownership `404`, deletion order |
+| End-to-end        | Playwright with `AI_PROVIDER=fake`                     | Sign up, log in, upload PDF and `.docx`, analyzing to results, preview, search and filter, delete submission, delete account, 360 px layout, keyboard upload                                                                                                               |
+| CI                | GitHub Actions                                         | Typecheck, lint, unit tests and build on pull requests; no real model calls                                                                                                                                                                                                |
+| Real-model checks | Separate manual/scripted run against `deepseek-v4-pro` | 20 anonymized resumes: independent tip agreement at least 80%, no invented experience or figures, repeat-score change at most 5 points, PDF/`.docx` gap at most 5 points, average cost under $0.05                                                                         |
 
 - E2E runs against a Neon test branch, never production.
 - Every bug fix includes a test that failed before the fix.

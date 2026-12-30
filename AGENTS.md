@@ -38,11 +38,12 @@ When updating `AGENTS.md`:
 **Resume Analyzer** is a portfolio/demo web app for job seekers. A user signs up with email and password, uploads a resume (PDF or `.docx`) and pastes a target job description. The backend extracts the resume text, sends the resume and job text to DeepSeek (`deepseek-v4-pro`) and returns structured feedback: an overall score out of 100, an ATS readiness score, scores for Tone & Style, Content, Structure and Skills, plus what works, what to improve, example rewrites and matched/missing keywords. Users can search and filter their past submissions and delete submissions or their account. There are no payments and no adoption target for v1.
 
 - **Repository:** one Git repository at the project root holds everything: `frontend/` (Next.js), `backend/` (Express + TypeScript) and `docs/`. Do not create separate or nested repositories.
+- **Frontend structure:** each page keeps its page-specific components in `app/<route>/components/`, and that folder holds only components for its own page. Shared shadcn/ui primitives live in `components/ui/`, and components used by more than one page live in `components/`. Every page route folder must include `loading.tsx` and `error.tsx`; shared route loading/error fallbacks live in `components/`.
 - **v1 scope:** English only, pasted job text only, text-based PDFs and `.docx`, search/filter list only (no compare view).
 - **Chosen UI direction:** Mock 1 — Aurora Flow (`docs/mockups/mock-1-aurora-flow/`, PNG pages only). The populated dashboard uses a three-column card grid. A complete result has two views of the same result: Overview (resume preview, score summary, ATS snapshot) and Feedback details (all tips, matched and missing keywords, example rewrites). "All feedback" opens Feedback details, "Back to overview" returns, and the active view is held in the URL as `view=overview` (default) or `view=feedback`.
 - **Limits:** files up to 20 MB, 5 analyses per hour and 20 per day per user, analyses limited to 75 seconds, target average AI cost under $0.05 per analysis.
 - **Privacy:** users see only their own data; resumes are never logged; deleting a submission removes its stored file and results; deleting an account removes all data and files.
-- **Local development:** `docker-compose.dev.yml` runs three services: `frontend` and `backend` (built from `Dockerfile.dev`) and a local Postgres `database` service. The backend is minimal for now and exposes only `GET /api/health`, returning `{ "data": { "status": "ok" } }` without auth.
+- **Local development:** `docker-compose.dev.yml` runs three services: `frontend` and `backend` (built from `Dockerfile.dev`) and a local Postgres `database` service. The backend exposes public `GET /api/health` (`{ "data": { "status": "ok" } }`) and authenticated `GET /api/v1/submissions` for the dashboard list (JWT verified with `jose` + JWKS, filtered by `sub`, with `q`, `page` and `limit`).
 - **Checks:** run `npm run check` from the repository root. It runs Prettier and ESLint (recommended TypeScript, React Hooks and accessibility rules, with maximum cyclomatic complexity 15 per function), `tsc`, `gitleaks` (allowing the git-ignored `.env`), unit tests with at least 80% coverage, and Playwright end-to-end tests, and fails if any check fails. `npm run check:quick` runs the same checks without the end-to-end tests. `npm run format` fixes formatting. **Agents must not run `npm run check:quick` at the end of a code change**; run targeted checks instead.
 - **Hooks:** the `lefthook` pre-commit hook formats staged files, then runs lint, typecheck and gitleaks (no tests). The OpenCode plugin at `.opencode/plugins/quality-gates/index.ts` blocks edits to `.env` files. It does not run `npm run check:quick` when an agent finishes a turn.
 
@@ -52,7 +53,7 @@ When updating `AGENTS.md`:
 flowchart TD
     U["Job seeker"] -->|"Sign up or log in: email + password"| A["Neon Auth via Next.js proxy"]
     A -->|"Session JWT sent as Bearer token"| F["Next.js frontend"]
-    F -->|"Dashboard: past submissions, search and filter"| L{"Submissions exist?"}
+    F -->|"Dashboard: GET /api/v1/submissions with Bearer JWT; backend verifies with JWKS and filters by sub; search and pagination"| L{"Submissions exist?"}
     L -->|"No"| E["Empty state inviting first upload"]
     L -->|"Yes"| S["List of submissions by company and job title"]
     E --> N["Enter company, job title, pasted job description; drop or click to upload PDF or .docx via react-dropzone"]

@@ -15,6 +15,8 @@ vi.mock('next/font/google', () => ({
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
+  usePathname: () => '/dashboard',
+  useSearchParams: () => new URLSearchParams(),
   redirect: vi.fn(),
 }));
 vi.mock('@/lib/auth/server', () => ({ auth: { getSession } }));
@@ -67,9 +69,36 @@ describe('pages', () => {
 
   it('renders the dashboard page with a loading fallback', async () => {
     const { default: DashboardPage, metadata } = await import('./dashboard/page');
-    const html = renderToStaticMarkup(<DashboardPage />);
+    const html = renderToStaticMarkup(<DashboardPage searchParams={Promise.resolve({})} />);
 
     expect(metadata.title).toBe('Dashboard | Resume Analyzer');
     expect(html).toContain('Loading');
+  });
+
+  it('provides loading.tsx and error.tsx for every page', async () => {
+    const reset = vi.fn();
+    const loadingPages = [
+      { module: await import('./loading'), text: 'Loading' },
+      { module: await import('./dashboard/loading'), text: 'Loading submissions' },
+      { module: await import('./login/loading'), text: 'Loading' },
+      { module: await import('./sign-up/loading'), text: 'Loading' },
+    ];
+
+    for (const { module, text } of loadingPages) {
+      expect(renderToStaticMarkup(module.default())).toContain(text);
+    }
+
+    const errorPages = [
+      { module: await import('./error'), text: 'Something went wrong' },
+      { module: await import('./dashboard/error'), text: 'Could not load your dashboard' },
+      { module: await import('./login/error'), text: 'login page' },
+      { module: await import('./sign-up/error'), text: 'sign-up page' },
+    ];
+
+    for (const { module, text } of errorPages) {
+      const html = renderToStaticMarkup(module.default({ error: new Error('boom'), reset }));
+      expect(html).toContain(text);
+      expect(html).toContain('Try again');
+    }
   });
 });

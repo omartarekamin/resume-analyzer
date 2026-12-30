@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
-import { AuthForm } from '@/components/auth/auth-form';
+import { SignUpForm } from './components/sign-up-form';
 
 export const metadata: Metadata = {
   title: 'Sign up | Resume Analyzer',
 };
 
 export default function SignUpPage() {
-  return <AuthForm mode="sign-up" />;
+  return <SignUpForm />;
 }

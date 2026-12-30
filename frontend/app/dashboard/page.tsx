@@ -1,39 +1,56 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
-import { SignOutButton } from '@/components/auth/sign-out-button';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Spinner } from '@/components/ui/spinner';
-import { auth } from '@/lib/auth/server';
+import { AppHeader } from './components/app-header';
+import { DashboardLoading } from './components/dashboard-loading';
+import { DashboardView } from './components/dashboard-view';
+import { loadDashboardData } from './data';
 
 export const metadata: Metadata = {
   title: 'Dashboard | Resume Analyzer',
 };
 
-async function DashboardContent() {
-  const { data } = await auth.getSession();
+interface DashboardPageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
 
-  if (!data?.session) {
-    redirect('/login');
+function readParam(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) {
+    return value[0] ?? '';
   }
+  return value ?? '';
+}
+
+function parsePage(value: string): number {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
+}
+
+async function DashboardContent({
+  searchParams,
+}: {
+  searchParams: DashboardPageProps['searchParams'];
+}) {
+  const resolvedParams = await searchParams;
+  const q = readParam(resolvedParams.q).trim();
+  const page = parsePage(readParam(resolvedParams.page));
+  const { displayName, result, error } = await loadDashboardData({ q, page });
 
   return (
-    <Card className="w-full max-w-md gap-6 rounded-3xl px-6 py-8 ring-0 shadow-2xl shadow-midnight/10 sm:px-8">
-      <CardHeader className="gap-1.5 p-0">
-        <CardTitle className="font-heading text-2xl font-semibold">Dashboard</CardTitle>
-        <CardDescription>Signed in as {data.user.email}</CardDescription>
-      </CardHeader>
-      <SignOutButton />
-    </Card>
+    <>
+      <AppHeader userName={displayName} />
+      <DashboardView result={result} error={error} q={q} page={page} />
+    </>
   );
 }
 
-export default function DashboardPage() {
+export default function DashboardPage({ searchParams }: DashboardPageProps) {
   return (
-    <main className="aurora-page flex min-h-screen items-center justify-center px-4 py-10">
-      <Suspense fallback={<Spinner className="size-6 text-muted-foreground" />}>
-        <DashboardContent />
-      </Suspense>
+    <main className="aurora-page min-h-screen">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-4 pb-12 sm:px-6">
+        <Suspense fallback={<DashboardLoading />}>
+          <DashboardContent searchParams={searchParams} />
+        </Suspense>
+      </div>
     </main>
   );
 }

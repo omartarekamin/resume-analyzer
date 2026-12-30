@@ -1,0 +1,80 @@
+import { and, count, desc, eq, ilike, or, type SQL } from 'drizzle-orm';
+import { db } from './client.js';
+import { analysisResults, submissions, type SubmissionStatus } from './schema.js';
+
+export interface ListSubmissionRowsParams {
+  userId: string;
+  searchPattern: string | null;
+  limit: number;
+  offset: number;
+}
+
+export interface SubmissionListRow {
+  id: string;
+  companyName: string;
+  jobTitle: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+  status: SubmissionStatus;
+  createdAt: Date;
+  updatedAt: Date;
+  overallScore: number | null;
+  result: unknown;
+}
+
+export interface SubmissionRowsPage {
+  rows: SubmissionListRow[];
+  total: number;
+}
+
+function buildWhere(userId: string, searchPattern: string | null): SQL | undefined {
+  const conditions: SQL[] = [eq(submissions.userId, userId)];
+
+  if (searchPattern) {
+    const searchCondition = or(
+      ilike(submissions.companyName, searchPattern),
+      ilike(submissions.jobTitle, searchPattern),
+    );
+    if (searchCondition) {
+      conditions.push(searchCondition);
+    }
+  }
+
+  return and(...conditions);
+}
+
+export async function listSubmissionRows({
+  userId,
+  searchPattern,
+  limit,
+  offset,
+}: ListSubmissionRowsParams): Promise<SubmissionRowsPage> {
+  const where = buildWhere(userId, searchPattern);
+
+  const rows = await db
+    .select({
+      id: submissions.id,
+      companyName: submissions.companyName,
+      jobTitle: submissions.jobTitle,
+      fileName: submissions.fileName,
+      fileSize: submissions.fileSize,
+      mimeType: submissions.mimeType,
+      status: submissions.status,
+      createdAt: submissions.createdAt,
+      updatedAt: submissions.updatedAt,
+      overallScore: analysisResults.overallScore,
+      result: analysisResults.result,
+    })
+    .from(submissions)
+    .leftJoin(analysisResults, eq(analysisResults.submissionId, submissions.id))
+    .where(where)
+    .orderBy(desc(submissions.createdAt), desc(submissions.id))
+    .limit(limit)
+    .offset(offset);
+
+  const totalRows = await db.select({ total: count() }).from(submissions).where(where);
+  const total = totalRows[0]?.total ?? 0;
+
+  return { rows, total };
+}

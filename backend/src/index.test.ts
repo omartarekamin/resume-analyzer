@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   listen: vi.fn((port: number, callback: () => void) => {
@@ -14,6 +14,13 @@ vi.mock('./lib/logger.js', () => ({ logInfo: mocks.logInfo }));
 beforeEach(() => {
   vi.clearAllMocks();
   vi.resetModules();
+  vi.stubEnv('FRONTEND_ORIGIN', 'http://localhost:3000');
+  vi.stubEnv('DATABASE_URL', 'postgresql://user:pass@localhost:5432/test');
+  vi.stubEnv('NEON_AUTH_BASE_URL', 'https://auth.example.com');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe('backend entrypoint', () => {

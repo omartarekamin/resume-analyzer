@@ -36,14 +36,16 @@ ESLint and Prettier are configured in both apps and must pass before merge. ESLi
 
 ```
 frontend/
-  app/          routes, layouts, loading and error files
-  components/   ui/ (shadcn) and feature components
+  app/          routes, layouts, loading and error files; each page keeps its own components in app/<route>/components/
+  components/   shared UI primitives (ui/) and components used by more than one page
   lib/          API client, auth client, schemas, utils
   hooks/
 ```
 
 **Components**
 
+- Keep page-specific components in a `components/` folder inside the page's route folder (`app/<route>/components/`). That folder holds only components for its own page. Shared primitives live in `components/ui/`; components used by more than one page live in `components/`.
+- Every page route folder must include `loading.tsx` and `error.tsx`. `error.tsx` is a Client Component and offers a reset action. Route loading and error UI stays simple and page-appropriate; shared fallback UI lives in `components/`.
 - Use the App Router. Server Components by default; add `'use client'` only for state, effects or browser APIs, as low in the tree as possible.
 - `params`, `searchParams`, `cookies()` and `headers()` are async. Await them.
 - Do not fetch in `useEffect` when a Server Component can do it. In a Server Component, get the session from the server auth instance (`auth.getSession()`); in a Client Component, use `authClient.getSession()`. Client fetching goes through one hook per resource.
@@ -52,7 +54,7 @@ frontend/
 
 **API calls**
 
-- All backend calls go through `lib/api-client.ts`, which reads the JWT from the Neon Auth session (`getSession()` returns it as `session.token`), adds it as the bearer token, and parses the response with Zod.
+- All backend calls go through `lib/api-client.ts`, which reads the JWT from Neon Auth (`authClient.getSession()` returns it as `session.token` on the client; the server uses `auth.token()`, since `auth.getSession()` returns the opaque session token), adds it as the bearer token, and parses the response with Zod.
 - The backend derives the user ID from the verified token's `sub` claim. The frontend never sends a user ID.
 - Get the token from `getSession()` when the request is made. Never store it in `localStorage`.
 - Only public values use `NEXT_PUBLIC_`.

@@ -1,8 +1,29 @@
 import type { Server } from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from './app.js';
 
-describe('GET /api/health', () => {
+const mocks = vi.hoisted(() => {
+  process.env.FRONTEND_ORIGIN = 'http://localhost:3000';
+  process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/test';
+  process.env.NEON_AUTH_BASE_URL = 'https://auth.example.com';
+
+  return {
+    createRemoteJWKSet: vi.fn(() => 'jwks'),
+    jwtVerify: vi.fn(),
+    listSubmissionsForUser: vi.fn(),
+  };
+});
+
+vi.mock('jose', () => ({
+  createRemoteJWKSet: mocks.createRemoteJWKSet,
+  jwtVerify: mocks.jwtVerify,
+}));
+
+vi.mock('./services/submissions.js', () => ({
+  listSubmissionsForUser: mocks.listSubmissionsForUser,
+}));
+
+describe('API routes', () => {
   let server: Server;
   let baseUrl: string;
 
@@ -30,10 +51,93 @@ describe('GET /api/health', () => {
     });
   });
 
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.jwtVerify.mockResolvedValue({ payload: { sub: 'user-1' } });
+    mocks.listSubmissionsForUser.mockResolvedValue({
+      items: [],
+      pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
+    });
+  });
+
   it('returns the health status without auth', async () => {
     const response = await fetch(`${baseUrl}/api/health`);
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ data: { status: 'ok' } });
+  });
+
+  it('requires authentication to list submissions', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/submissions`);
+
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({
+      error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' },
+    });
+  });
+
+  it('lists the authenticated user submissions', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/submissions?q=Northwind&page=2&limit=10`, {
+      headers: { Authorization: 'Bearer valid-token' },
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      data: {
+        items: [],
+        pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
+      },
+    });
+    expect(mocks.jwtVerify).toHaveBeenCalledWith(
+      'valid-token',
+      'jwks',
+      expect.objectContaining({
+        algorithms: ['EdDSA'],
+        issuer: 'https://auth.example.com',
+        audience: 'https://auth.example.com',
+      }),
+    );
+    expect(mocks.listSubmissionsForUser).toHaveBeenCalledWith('user-1', {
+      q: 'Northwind',
+      page: 2,
+      limit: 10,
+    });
+  });
+
+  it('rejects invalid list query parameters', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/submissions?limit=100`, {
+      headers: { Authorization: 'Bearer valid-token' },
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      error: { code: 'VALIDATION_ERROR', message: 'The request is invalid.' },
+    });
+  });
+
+  it('answers CORS preflight requests for the configured frontend origin', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/submissions`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'http://localhost:3000',
+        'Access-Control-Request-Method': 'GET',
+        'Access-Control-Request-Headers': 'authorization',
+      },
+    });
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get('access-control-allow-origin')).toBe('http://localhost:3000');
+    expect(response.headers.get('access-control-allow-headers')).toBe(
+      'Authorization, Content-Type',
+    );
+  });
+
+  it('returns a JSON not-found response for unknown routes', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/unknown`);
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({
+      error: { code: 'NOT_FOUND', message: 'The requested resource was not found.' },
+    });
   });
 });

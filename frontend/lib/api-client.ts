@@ -1,0 +1,100 @@
+import { z } from 'zod';
+import { API_ENDPOINTS } from '@/lib/api-endpoints';
+import { submissionsListResponseSchema, type SubmissionsListResponse } from '@/lib/schemas';
+
+const FALLBACK_ERROR_MESSAGE = 'Something went wrong. Try again.';
+const UNEXPECTED_RESPONSE_MESSAGE = 'Received an unexpected response from the server.';
+
+const errorEnvelopeSchema = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+  }),
+});
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function getApiBaseUrl(): string {
+  const parsed = z.url().safeParse(process.env.NEXT_PUBLIC_API_URL);
+  if (!parsed.success) {
+    throw new ApiError(500, 'CONFIG_ERROR', 'The API URL is not configured.');
+  }
+  return parsed.data.replace(/\/+$/, '');
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function apiGet<T>(path: string, schema: z.ZodType<T>, token: string): Promise<T> {
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    cache: 'no-store',
+  });
+  const payload = await readJson(response);
+
+  if (!response.ok) {
+    const parsedError = errorEnvelopeSchema.safeParse(payload);
+    if (parsedError.success) {
+      throw new ApiError(
+        response.status,
+        parsedError.data.error.code,
+        parsedError.data.error.message,
+      );
+    }
+    throw new ApiError(response.status, 'REQUEST_FAILED', FALLBACK_ERROR_MESSAGE);
+  }
+
+  const parsed = schema.safeParse(payload);
+  if (!parsed.success) {
+    throw new ApiError(500, 'INVALID_RESPONSE', UNEXPECTED_RESPONSE_MESSAGE);
+  }
+  return parsed.data;
+}
+
+export interface ListSubmissionsParams {
+  token: string;
+  q?: string;
+  page?: number;
+  limit?: number;
+}
+
+export function listSubmissions({
+  token,
+  ...params
+}: ListSubmissionsParams): Promise<SubmissionsListResponse> {
+  const search = new URLSearchParams();
+  const trimmedQ = params.q?.trim();
+  if (trimmedQ) {
+    search.set('q', trimmedQ);
+  }
+  if (params.page !== undefined) {
+    search.set('page', String(params.page));
+  }
+  if (params.limit !== undefined) {
+    search.set('limit', String(params.limit));
+  }
+  const query = search.toString();
+  return apiGet(
+    `${API_ENDPOINTS.submissions}${query ? `?${query}` : ''}`,
+    submissionsListResponseSchema,
+    token,
+  );
+}

@@ -1,0 +1,82 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  select: vi.fn(),
+}));
+
+vi.mock('./client.js', () => ({
+  db: { select: mocks.select },
+}));
+
+import { listSubmissionRows } from './submissions.js';
+
+const ROW = {
+  id: 'submission-1',
+  companyName: 'Northwind Labs',
+  jobTitle: 'Senior Frontend Engineer',
+  fileName: 'resume.pdf',
+  fileSize: 253952,
+  mimeType: 'application/pdf',
+  status: 'complete',
+  createdAt: new Date('2026-12-29T10:00:00.000Z'),
+  updatedAt: new Date('2026-12-29T10:01:00.000Z'),
+  overallScore: 84,
+  result: { feedback: { ATS: { score: 80 } } },
+};
+
+function setupDb(rows: unknown[], totalRows: unknown[]) {
+  const offset = vi.fn().mockResolvedValue(rows);
+  const limit = vi.fn(() => ({ offset }));
+  const orderBy = vi.fn(() => ({ limit }));
+  const whereRows = vi.fn(() => ({ orderBy }));
+  const leftJoin = vi.fn(() => ({ where: whereRows }));
+  const fromRows = vi.fn(() => ({ leftJoin }));
+
+  const whereCount = vi.fn().mockResolvedValue(totalRows);
+  const fromCount = vi.fn(() => ({ where: whereCount }));
+
+  let selectCall = 0;
+  mocks.select.mockImplementation(() => {
+    selectCall += 1;
+    return selectCall === 1 ? { from: fromRows } : { from: fromCount };
+  });
+
+  return { limit, offset, orderBy, whereRows, whereCount };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('listSubmissionRows', () => {
+  it('queries owned rows newest first with pagination and returns the total', async () => {
+    const chain = setupDb([ROW], [{ total: 21 }]);
+
+    const result = await listSubmissionRows({
+      userId: 'user-1',
+      searchPattern: '%Acme%',
+      limit: 10,
+      offset: 10,
+    });
+
+    expect(result).toEqual({ rows: [ROW], total: 21 });
+    expect(chain.orderBy).toHaveBeenCalledOnce();
+    expect(chain.limit).toHaveBeenCalledWith(10);
+    expect(chain.offset).toHaveBeenCalledWith(10);
+    expect(chain.whereRows).toHaveBeenCalledOnce();
+    expect(chain.whereCount).toHaveBeenCalledOnce();
+  });
+
+  it('skips the search predicate when no pattern is given and handles missing totals', async () => {
+    setupDb([], []);
+
+    const result = await listSubmissionRows({
+      userId: 'user-1',
+      searchPattern: null,
+      limit: 20,
+      offset: 0,
+    });
+
+    expect(result).toEqual({ rows: [], total: 0 });
+  });
+});
