@@ -6,37 +6,37 @@ See `intent.md` for the problem, scope and success criteria.
 
 ## Core
 
-| Layer              | Technology                                                                  | Status |
-| ------------------ | --------------------------------------------------------------------------- | ------ |
-| Frontend           | Next.js                                                                     | ✅     |
-| UI                 | shadcn/ui with Tailwind CSS                                                 | ✅     |
-| Backend            | Node.js, TypeScript, Express                                                | ✅     |
-| AI                 | AI SDK 6 (`ai@^6`)                                                          | ✅     |
-| Model provider     | DeepSeek official API, `deepseek-v4-pro` (`@ai-sdk/deepseek`, AI SDK 6 compatible) | ✅     |
-| Database           | Neon Postgres                                                               | ✅     |
-| Authentication     | Neon Auth (Managed Better Auth), email/password only                        | ✅     |
-| File storage       | Neon Object Storage (S3-compatible)                                         | ✅     |
+| Layer              | Technology                                                                                                  | Status |
+| ------------------ | ----------------------------------------------------------------------------------------------------------- | ------ |
+| Frontend           | Next.js                                                                                                     | ✅     |
+| UI                 | shadcn/ui with Tailwind CSS                                                                                 | ✅     |
+| Backend            | Node.js, TypeScript, Express                                                                                | ✅     |
+| AI                 | AI SDK 6 (`ai@^6`)                                                                                          | ✅     |
+| Model provider     | DeepSeek official API, `deepseek-v4-pro` (`@ai-sdk/deepseek`, AI SDK 6 compatible)                          | ✅     |
+| Database           | Neon Postgres                                                                                               | ✅     |
+| Authentication     | Neon Auth (Managed Better Auth), email/password only                                                        | ✅     |
+| File storage       | Neon Object Storage (S3-compatible)                                                                         | ✅     |
 | Local development  | Docker Compose (`docker-compose.dev.yml`): Next.js frontend, Express backend and Postgres database services | ✅     |
-| CI                 | GitHub Actions (typecheck, lint, unit tests, build)                         | ✅     |
-| Agent instructions | `AGENTS.md`                                                                 | ✅     |
+| CI                 | GitHub Actions (typecheck, lint, unit tests, build)                                                         | ✅     |
+| Agent instructions | `AGENTS.md`                                                                                                 | ✅     |
 
 ## Supporting libraries
 
-| Purpose                                    | Choice                                                        | Status |
-| ------------------------------------------ | ------------------------------------------------------------- | ------ |
-| Database access and migrations             | Drizzle ORM with `pg` (`drizzle-orm/node-postgres`)           | ✅     |
-| Storage client                             | AWS SDK for JavaScript v3 (`@aws-sdk/client-s3`)              | ✅     |
-| Auth client (frontend)                     | `@neon/auth`                                                  | ✅     |
-| Auth token verification (backend)          | `jose` (JWKS from Neon Auth)                                  | ✅     |
-| Schema validation and structured AI output | Zod                                                           | ✅     |
-| PDF text extraction                        | `unpdf`                                                       | ✅     |
-| DOCX text extraction                       | `mammoth` (`extractRawText`)                                  | ✅     |
-| File uploads (backend)                     | Multer (`memoryStorage`)                                      | ✅     |
-| Resume dropzone (frontend)                 | `react-dropzone` (drag-and-drop or click to upload)           | ✅     |
-| Rate limiting                              | `express-rate-limit`                                          | ✅     |
-| Word preview in the browser                | `docx-preview`                                                | ✅     |
-| Unit tests                                 | Vitest                                                        | ✅     |
-| End-to-end tests                           | Playwright                                                    | ✅     |
+| Purpose                                    | Choice                                              | Status |
+| ------------------------------------------ | --------------------------------------------------- | ------ |
+| Database access and migrations             | Drizzle ORM with `pg` (`drizzle-orm/node-postgres`) | ✅     |
+| Storage client                             | AWS SDK for JavaScript v3 (`@aws-sdk/client-s3`)    | ✅     |
+| Auth client (frontend)                     | `@neon/auth`                                        | ✅     |
+| Auth token verification (backend)          | `jose` (JWKS from Neon Auth)                        | ✅     |
+| Schema validation and structured AI output | Zod                                                 | ✅     |
+| PDF text extraction                        | `unpdf`                                             | ✅     |
+| DOCX text extraction                       | `mammoth` (`extractRawText`)                        | ✅     |
+| File uploads (backend)                     | Multer (`memoryStorage`)                            | ✅     |
+| Resume dropzone (frontend)                 | `react-dropzone` (drag-and-drop or click to upload) | ✅     |
+| Rate limiting                              | `express-rate-limit`                                | ✅     |
+| Word preview in the browser                | `docx-preview`                                      | ✅     |
+| Unit tests                                 | Vitest                                              | ✅     |
+| End-to-end tests                           | Playwright                                          | ✅     |
 
 ## Hosting
 
@@ -84,7 +84,7 @@ See `intent.md` for the problem, scope and success criteria.
 
 - Neon Auth is configured with email/password sign-in only. Email verification is disabled for the demo. Account deletion is self-serve and must remove all user data and stored files.
 - The frontend proxies Neon Auth through its own origin (`app/api/auth/[...path]/route.ts` using `auth.handler()`), so the session cookie stays same-origin and never crosses to Render.
-- For backend calls, the frontend reads the short-lived JWT from the Neon Auth session (`authClient.getSession()` → `data.session.token`, expires after 15 minutes) and sends it as `Authorization: Bearer <token>`.
+- For backend calls, the frontend gets a fresh short-lived JWT from the Neon Auth token endpoint (`authClient.token()` → `data.token`, expires after 15 minutes) and sends it as `Authorization: Bearer <token>`. Do not use `authClient.getSession()` for the bearer token: cached session responses do not carry the `set-auth-jwt` header, so `session.token` can be the opaque session token instead of a JWT.
 - The backend verifies the JWT with `jose` against `<NEON_AUTH_BASE_URL>/.well-known/jwks.json` using algorithm `EdDSA`, with both issuer and audience equal to the origin of the auth URL. The user ID is the `sub` claim.
 - Express CORS allows only the frontend origin. No cookies travel between frontend and backend.
 - The production Vercel domain is added as a trusted domain on the Neon Auth branch.

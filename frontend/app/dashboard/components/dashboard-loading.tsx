@@ -161,7 +161,7 @@ export function DashboardLoading() {
           </span>
           <span aria-hidden="true" className="skeleton-shimmer h-3 w-20 rounded-full" />
         </div>
-        <div className="grid gap-5 lg:grid-cols-3" aria-hidden="true">
+        <div className="dashboard-card-grid" aria-hidden="true">
           {[0, 1, 2].map((index) => (
             <CardSkeleton key={index} index={index} />
           ))}

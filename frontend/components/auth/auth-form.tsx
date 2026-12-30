@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CircleAlertIcon, FileTextIcon } from 'lucide-react';
@@ -58,25 +58,6 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [authError, setAuthError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    authClient
-      .getSession()
-      .then(({ data }) => {
-        if (!cancelled && data?.session) {
-          router.replace('/dashboard');
-        }
-      })
-      .catch(() => {
-        // Stay on the form when the existing session cannot be checked.
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

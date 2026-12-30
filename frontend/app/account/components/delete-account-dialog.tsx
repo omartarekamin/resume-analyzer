@@ -18,6 +18,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { ApiError, deleteAccount } from '@/lib/api-client';
 import { authClient } from '@/lib/auth/client';
 import { redirectToLogin } from '@/lib/auth/navigation';
+import { getAccessToken } from '@/lib/auth/token';
 
 const FALLBACK_ERROR_MESSAGE = 'Could not delete your account. Try again.';
 
@@ -53,8 +54,7 @@ export function DeleteAccountDialog({ email }: { email: string }) {
     setIsPending(true);
 
     try {
-      const { data } = await authClient.getSession();
-      const token = data?.session?.token;
+      const token = await getAccessToken();
       if (!token) {
         redirectToLogin();
         return;

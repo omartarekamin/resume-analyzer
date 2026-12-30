@@ -8,7 +8,7 @@ vi.mock('./client.js', () => ({
   db: { select: mocks.select },
 }));
 
-import { listSubmissionRows } from './submissions.js';
+import { getSubmissionFileRow, listSubmissionRows } from './submissions.js';
 
 const ROW = {
   id: 'submission-1',
@@ -78,5 +78,34 @@ describe('listSubmissionRows', () => {
     });
 
     expect(result).toEqual({ rows: [], total: 0 });
+  });
+});
+
+describe('getSubmissionFileRow', () => {
+  function setupFileDb(rows: unknown[]) {
+    const limit = vi.fn().mockResolvedValue(rows);
+    const where = vi.fn(() => ({ limit }));
+    const from = vi.fn(() => ({ where }));
+    mocks.select.mockReturnValue({ from });
+    return { where, limit };
+  }
+
+  it('queries the file metadata by owned submission id', async () => {
+    const fileRow = {
+      fileKey: 'user-1/file.pdf',
+      fileName: 'resume.pdf',
+      mimeType: 'application/pdf',
+    };
+    const chain = setupFileDb([fileRow]);
+
+    await expect(getSubmissionFileRow('user-1', 'submission-1')).resolves.toEqual(fileRow);
+    expect(chain.where).toHaveBeenCalledOnce();
+    expect(chain.limit).toHaveBeenCalledWith(1);
+  });
+
+  it('returns null when the submission is not owned by the user', async () => {
+    setupFileDb([]);
+
+    await expect(getSubmissionFileRow('user-1', 'submission-2')).resolves.toBeNull();
   });
 });

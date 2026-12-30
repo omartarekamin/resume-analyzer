@@ -7,6 +7,7 @@ import {
   TriangleAlertIcon,
   type LucideIcon,
 } from 'lucide-react';
+import { SubmissionPreview } from './submission-preview';
 import type { SubmissionListItem, SubmissionStatus } from '@/lib/schemas';
 import { formatFileSize, formatSubmissionDate, getInitials } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -147,37 +148,6 @@ function StatusBadge({ status }: { status: SubmissionStatus }) {
   );
 }
 
-function ResumePreviewPanel({ fileName }: { fileName: string }) {
-  return (
-    <div
-      className={cn(
-        'relative flex h-32 items-center justify-center overflow-hidden rounded-2xl p-4',
-        pickTone(fileName, PREVIEW_TONES),
-      )}
-      aria-hidden="true"
-    >
-      <div className="flex h-full w-3/5 flex-col gap-2 rounded-lg bg-card p-3 shadow-sm shadow-midnight/10">
-        <div className="h-2 w-1/2 rounded-full bg-midnight" />
-        <div className="h-1.5 w-2/3 rounded-full bg-midnight/20" />
-        <div className="mt-1 grid flex-1 grid-cols-2 gap-2 overflow-hidden">
-          <div className="flex flex-col gap-1.5">
-            <div className="h-1.5 w-full rounded-full bg-midnight/15" />
-            <div className="h-1.5 w-5/6 rounded-full bg-midnight/15" />
-            <div className="h-1.5 w-full rounded-full bg-midnight/15" />
-            <div className="h-1.5 w-2/3 rounded-full bg-midnight/15" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <div className="h-1.5 w-3/4 rounded-full bg-midnight/15" />
-            <div className="h-1.5 w-full rounded-full bg-midnight/15" />
-            <div className="h-1.5 w-5/6 rounded-full bg-midnight/15" />
-            <div className="h-1.5 w-1/2 rounded-full bg-midnight/15" />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function StatePanel({ status }: { status: Exclude<SubmissionStatus, 'complete'> }) {
   const panel = STATE_PANELS[status];
   const Icon = panel.icon;
@@ -209,7 +179,7 @@ export function SubmissionCard({ submission }: { submission: SubmissionListItem 
   return (
     <Link
       href={`/submissions/${submission.id}`}
-      className="group flex h-full flex-col gap-4 rounded-3xl bg-card p-5 text-card-foreground shadow-lg shadow-midnight/5 transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="group flex h-full min-h-[20.25rem] flex-col gap-4 rounded-3xl bg-card p-5 text-card-foreground shadow-lg shadow-midnight/5 transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
@@ -253,7 +223,10 @@ export function SubmissionCard({ submission }: { submission: SubmissionListItem 
       </div>
 
       {submission.status === 'complete' ? (
-        <ResumePreviewPanel fileName={submission.fileName} />
+        <SubmissionPreview
+          submission={submission}
+          toneClassName={pickTone(submission.fileName, PREVIEW_TONES)}
+        />
       ) : (
         <StatePanel status={submission.status} />
       )}

@@ -3,18 +3,26 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   listSubmissionsForUser: vi.fn(),
+  getSubmissionFileForUser: vi.fn(),
 }));
 
 vi.mock('../services/submissions.js', () => ({
   listSubmissionsForUser: mocks.listSubmissionsForUser,
+  getSubmissionFileForUser: mocks.getSubmissionFileForUser,
 }));
 
-import { listSubmissions } from './submissions.js';
+import { getSubmissionFile, listSubmissions } from './submissions.js';
 
 function createResponse(locals: Record<string, unknown> = { userId: 'user-1' }) {
   const json = vi.fn();
-  const res = { locals, json } as unknown as Response;
-  return { res, json };
+  const headers = new Map<string, string>();
+  const send = vi.fn();
+  const status = vi.fn(() => res);
+  const setHeader = vi.fn((name: string, value: string) => {
+    headers.set(name, value);
+  });
+  const res = { locals, json, setHeader, status, send } as unknown as Response;
+  return { res, json, headers, send, status };
 }
 
 beforeEach(() => {
@@ -56,5 +64,49 @@ describe('listSubmissions controller', () => {
     const req = { query: { page: '0' } } as unknown as Request;
 
     await expect(listSubmissions(req, res)).rejects.toMatchObject({ name: 'ZodError' });
+  });
+});
+
+describe('getSubmissionFile controller', () => {
+  const SUBMISSION_ID = '00000000-0000-4000-8000-000000000001';
+
+  it('scopes the file to the user and sends inline preview headers', async () => {
+    const bytes = new TextEncoder().encode('%PDF-1.4');
+    mocks.getSubmissionFileForUser.mockResolvedValue({
+      bytes,
+      fileName: 'jordan "lee" resume.pdf',
+      mimeType: 'application/pdf',
+    });
+    const { res, headers, send, status } = createResponse();
+    const req = { params: { id: SUBMISSION_ID } } as unknown as Request;
+
+    await getSubmissionFile(req, res);
+
+    expect(mocks.getSubmissionFileForUser).toHaveBeenCalledWith('user-1', SUBMISSION_ID);
+    expect(headers.get('Content-Type')).toBe('application/pdf');
+    expect(headers.get('Content-Disposition')).toBe('inline; filename="jordan _lee_ resume.pdf"');
+    expect(headers.get('Cache-Control')).toBe('private, no-store');
+    expect(headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(status).toHaveBeenCalledWith(200);
+    expect(send).toHaveBeenCalledWith(Buffer.from(bytes));
+  });
+
+  it('rejects invalid ids, missing users and service errors', async () => {
+    const req = { params: { id: 'not-a-uuid' } } as unknown as Request;
+    await expect(getSubmissionFile(req, createResponse().res)).rejects.toMatchObject({
+      name: 'ZodError',
+    });
+
+    const validReq = { params: { id: SUBMISSION_ID } } as unknown as Request;
+    await expect(getSubmissionFile(validReq, createResponse({}).res)).rejects.toMatchObject({
+      status: 401,
+      code: 'UNAUTHORIZED',
+    });
+
+    mocks.getSubmissionFileForUser.mockRejectedValue({ status: 404, code: 'NOT_FOUND' });
+    await expect(getSubmissionFile(validReq, createResponse().res)).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+    });
   });
 });

@@ -1,7 +1,9 @@
 import { z } from 'zod';
-import { listSubmissionRows } from '../db/submissions.js';
+import { getSubmissionFileRow, listSubmissionRows } from '../db/submissions.js';
+import { AppError } from '../lib/app-error.js';
 import type { ListSubmissionsQuery } from '../schemas/submissions.js';
 import type { SubmissionStatus } from '../db/schema.js';
+import { getStoredObject } from './storage.js';
 
 const atsScoreSchema = z.object({
   feedback: z.object({
@@ -33,6 +35,12 @@ export interface SubmissionsListPage {
     total: number;
     totalPages: number;
   };
+}
+
+export interface SubmissionFile {
+  bytes: Uint8Array;
+  fileName: string;
+  mimeType: string;
 }
 
 export function buildSearchPattern(q: string | undefined): string | null {
@@ -87,4 +95,17 @@ export async function listSubmissionsForUser(
       totalPages: Math.ceil(total / query.limit),
     },
   };
+}
+
+export async function getSubmissionFileForUser(
+  userId: string,
+  submissionId: string,
+): Promise<SubmissionFile> {
+  const row = await getSubmissionFileRow(userId, submissionId);
+  if (!row) {
+    throw new AppError(404, 'NOT_FOUND', 'Submission not found.');
+  }
+
+  const bytes = await getStoredObject(row.fileKey);
+  return { bytes, fileName: row.fileName, mimeType: row.mimeType };
 }

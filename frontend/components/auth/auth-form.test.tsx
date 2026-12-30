@@ -44,21 +44,23 @@ afterEach(() => {
 });
 
 describe('AuthForm interactions', () => {
-  it('redirects to the dashboard when a session already exists', async () => {
-    mocks.getSession.mockResolvedValue({ data: { session: { token: 'token' } } });
+  it('stays on the form instead of bouncing to the dashboard for a cached session', () => {
+    mocks.getSession.mockResolvedValue({ data: { session: { token: 'expired-token' } } });
 
     render(<AuthForm mode="login" />);
 
-    await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledWith('/dashboard'));
+    expect(mocks.getSession).not.toHaveBeenCalled();
+    expect(mocks.router.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: 'Welcome' })).toBeTruthy();
   });
 
-  it('stays on the form when no session exists', async () => {
+  it('stays on the form when no session exists', () => {
     mocks.getSession.mockResolvedValue({ data: null });
 
     render(<AuthForm mode="login" />);
 
-    await waitFor(() => expect(mocks.getSession).toHaveBeenCalled());
     expect(mocks.router.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: 'Welcome' })).toBeTruthy();
   });
 
   it('shows validation errors and clears them when the user types', async () => {

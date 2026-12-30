@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  getSession: vi.fn(),
+  getAccessToken: vi.fn(),
   signOut: vi.fn(),
   deleteAccount: vi.fn(),
   redirectToLogin: vi.fn(),
@@ -12,9 +12,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth/client', () => ({
   authClient: {
-    getSession: mocks.getSession,
     signOut: mocks.signOut,
   },
+}));
+
+vi.mock('@/lib/auth/token', () => ({
+  getAccessToken: mocks.getAccessToken,
 }));
 
 vi.mock('@/lib/auth/navigation', () => ({
@@ -34,7 +37,7 @@ const CONFIRM_LABEL = `Type ${EMAIL} to confirm`;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.getSession.mockResolvedValue({ data: { session: { token: 'jwt-token' } } });
+  mocks.getAccessToken.mockResolvedValue('jwt-token');
   mocks.signOut.mockResolvedValue({ data: null });
   mocks.deleteAccount.mockResolvedValue({ data: { deleted: true } });
 });
@@ -137,8 +140,8 @@ describe('AccountView', () => {
     expect(await screen.findByText('Could not delete your account. Try again.')).toBeTruthy();
   });
 
-  it('redirects to login when the session token is missing', async () => {
-    mocks.getSession.mockResolvedValue({ data: null });
+  it('redirects to login when the access token is missing', async () => {
+    mocks.getAccessToken.mockResolvedValue(null);
     await openDialog();
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete account permanently' }));

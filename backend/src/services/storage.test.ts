@@ -27,7 +27,11 @@ vi.mock('@aws-sdk/client-s3', () => {
     return { kind: 'delete', input };
   }
 
-  return { S3Client, ListObjectsV2Command, DeleteObjectsCommand };
+  function GetObjectCommand(input: unknown) {
+    return { kind: 'get', input };
+  }
+
+  return { S3Client, ListObjectsV2Command, DeleteObjectsCommand, GetObjectCommand };
 });
 
 vi.mock('../config/env.js', () => ({
@@ -40,7 +44,7 @@ vi.mock('../config/env.js', () => ({
   },
 }));
 
-import { deleteUserObjects, ensureStorageConfigured } from './storage.js';
+import { deleteUserObjects, ensureStorageConfigured, getStoredObject } from './storage.js';
 
 const ORIGINAL_BUCKET = env.S3_BUCKET_NAME;
 
@@ -146,5 +150,46 @@ describe('deleteUserObjects', () => {
     env.S3_BUCKET_NAME = undefined;
 
     expect(() => ensureStorageConfigured()).toThrow('Account deletion is not configured.');
+  });
+});
+
+describe('getStoredObject', () => {
+  it('downloads the stored object bytes by key', async () => {
+    const bytes = new Uint8Array([37, 80, 68, 70, 45]);
+    mocks.send.mockResolvedValue({
+      Body: { transformToByteArray: vi.fn().mockResolvedValue(bytes) },
+    });
+
+    await expect(getStoredObject('user-1/file.pdf')).resolves.toBe(bytes);
+    expect(mocks.send.mock.calls[0]?.[0]).toEqual({
+      kind: 'get',
+      input: { Bucket: 'resumes', Key: 'user-1/file.pdf' },
+    });
+  });
+
+  it('fails clearly when the object is missing or storage errors', async () => {
+    mocks.send.mockResolvedValue({ Body: undefined });
+    await expect(getStoredObject('user-1/missing.pdf')).rejects.toMatchObject({
+      status: 500,
+      code: 'INTERNAL_ERROR',
+      message: 'Could not load the resume file. Try again.',
+    });
+
+    mocks.send.mockRejectedValue(new Error('network failed'));
+    await expect(getStoredObject('user-1/file.pdf')).rejects.toMatchObject({
+      status: 500,
+      code: 'INTERNAL_ERROR',
+      message: 'Could not load the resume file. Try again.',
+    });
+  });
+
+  it('fails clearly when storage is not configured', async () => {
+    env.S3_BUCKET_NAME = undefined;
+
+    await expect(getStoredObject('user-1/file.pdf')).rejects.toMatchObject({
+      status: 500,
+      code: 'INTERNAL_ERROR',
+      message: 'Could not load the resume file. Try again.',
+    });
   });
 });

@@ -1,16 +1,37 @@
 import type { Request, Response } from 'express';
 import { AppError } from '../lib/app-error.js';
-import { listSubmissionsQuerySchema } from '../schemas/submissions.js';
-import { listSubmissionsForUser } from '../services/submissions.js';
+import { listSubmissionsQuerySchema, submissionIdParamsSchema } from '../schemas/submissions.js';
+import { getSubmissionFileForUser, listSubmissionsForUser } from '../services/submissions.js';
 
-export async function listSubmissions(req: Request, res: Response): Promise<void> {
-  const query = listSubmissionsQuerySchema.parse(req.query);
+function requireUserId(res: Response): string {
   const userId: unknown = res.locals.userId;
-
   if (typeof userId !== 'string' || userId.length === 0) {
     throw new AppError(401, 'UNAUTHORIZED', 'Log in to continue.');
   }
+  return userId;
+}
+
+function buildContentDisposition(fileName: string): string {
+  const safeFileName = fileName.replace(/[\r\n"\\]/g, '_');
+  return `inline; filename="${safeFileName}"`;
+}
+
+export async function listSubmissions(req: Request, res: Response): Promise<void> {
+  const query = listSubmissionsQuerySchema.parse(req.query);
+  const userId = requireUserId(res);
 
   const data = await listSubmissionsForUser(userId, query);
   res.json({ data });
+}
+
+export async function getSubmissionFile(req: Request, res: Response): Promise<void> {
+  const params = submissionIdParamsSchema.parse(req.params);
+  const userId = requireUserId(res);
+
+  const file = await getSubmissionFileForUser(userId, params.id);
+  res.setHeader('Content-Type', file.mimeType);
+  res.setHeader('Content-Disposition', buildContentDisposition(file.fileName));
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.status(200).send(Buffer.from(file.bytes));
 }

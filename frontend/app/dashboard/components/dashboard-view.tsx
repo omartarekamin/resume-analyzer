@@ -216,9 +216,9 @@ function SubmissionGrid({
         </p>
         <p className="text-xs text-muted-foreground">Newest first</p>
       </div>
-      <ul className="grid list-none gap-5 p-0 lg:grid-cols-3">
+      <ul className="dashboard-card-grid list-none p-0">
         {items.map((item) => (
-          <li key={item.id}>
+          <li key={item.id} className="min-w-0">
             <SubmissionCard submission={item} />
           </li>
         ))}

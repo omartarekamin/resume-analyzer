@@ -7,8 +7,11 @@ async function RedirectToStart() {
   let hasSession = false;
 
   try {
-    const { data } = await auth.getSession();
-    hasSession = Boolean(data?.session);
+    const [{ data: sessionData }, { data: tokenData }] = await Promise.all([
+      auth.getSession(),
+      auth.token(),
+    ]);
+    hasSession = Boolean(sessionData?.session && tokenData?.token);
   } catch {
     hasSession = false;
   }

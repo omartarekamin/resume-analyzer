@@ -11,13 +11,16 @@ export const metadata: Metadata = {
 };
 
 async function AccountContent() {
-  const { data } = await auth.getSession();
-  if (!data?.session) {
+  const [{ data: sessionData }, { data: tokenData }] = await Promise.all([
+    auth.getSession(),
+    auth.token(),
+  ]);
+  if (!sessionData?.session || !tokenData?.token) {
     redirect('/login');
   }
 
-  const email = data.user.email;
-  const displayName = data.user.name?.trim() || email;
+  const email = sessionData.user.email;
+  const displayName = sessionData.user.name?.trim() || email;
 
   return (
     <>

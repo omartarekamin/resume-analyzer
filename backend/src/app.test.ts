@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => {
     createRemoteJWKSet: vi.fn(() => 'jwks'),
     jwtVerify: vi.fn(),
     listSubmissionsForUser: vi.fn(),
+    getSubmissionFileForUser: vi.fn(),
     deleteAccountForUser: vi.fn(),
   };
 });
@@ -22,6 +23,7 @@ vi.mock('jose', () => ({
 
 vi.mock('./services/submissions.js', () => ({
   listSubmissionsForUser: mocks.listSubmissionsForUser,
+  getSubmissionFileForUser: mocks.getSubmissionFileForUser,
 }));
 
 vi.mock('./services/account.js', () => ({
@@ -62,6 +64,11 @@ describe('API routes', () => {
     mocks.listSubmissionsForUser.mockResolvedValue({
       items: [],
       pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
+    });
+    mocks.getSubmissionFileForUser.mockResolvedValue({
+      bytes: new TextEncoder().encode('%PDF-1.4'),
+      fileName: 'jordan-lee-resume.pdf',
+      mimeType: 'application/pdf',
     });
     mocks.deleteAccountForUser.mockResolvedValue(undefined);
   });
@@ -119,6 +126,23 @@ describe('API routes', () => {
     await expect(response.json()).resolves.toEqual({
       error: { code: 'VALIDATION_ERROR', message: 'The request is invalid.' },
     });
+  });
+
+  it('streams an owned resume file with inline preview headers', async () => {
+    const submissionId = '00000000-0000-4000-8000-000000000001';
+    const response = await fetch(`${baseUrl}/api/v1/submissions/${submissionId}/file`, {
+      headers: { Authorization: 'Bearer valid-token' },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('application/pdf');
+    expect(response.headers.get('content-disposition')).toBe(
+      'inline; filename="jordan-lee-resume.pdf"',
+    );
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    await expect(response.text()).resolves.toBe('%PDF-1.4');
+    expect(mocks.getSubmissionFileForUser).toHaveBeenCalledWith('user-1', submissionId);
   });
 
   it('requires authentication to delete the account', async () => {

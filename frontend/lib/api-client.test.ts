@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SubmissionsListResponse } from './schemas';
 
-import { apiDelete, apiGet, ApiError, deleteAccount, listSubmissions } from './api-client';
+import {
+  apiDelete,
+  apiGet,
+  ApiError,
+  deleteAccount,
+  getSubmissionFile,
+  listSubmissions,
+} from './api-client';
 import { deleteAccountResponseSchema, submissionsListResponseSchema } from './schemas';
 
 const VALID_RESPONSE: SubmissionsListResponse = {
@@ -167,6 +174,49 @@ describe('deleteAccount', () => {
       status: 401,
       code: 'UNAUTHORIZED',
       message: 'Log in again.',
+    });
+  });
+});
+
+describe('getSubmissionFile', () => {
+  it('fetches the file bytes with the bearer token', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(new Uint8Array([37, 80, 68, 70, 45]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/pdf' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const blob = await getSubmissionFile({ id: 'submission 1', token: 'jwt-token' });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:4000/api/v1/submissions/submission%201/file',
+      {
+        headers: {
+          Accept:
+            'application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document, */*',
+          Authorization: 'Bearer jwt-token',
+        },
+        cache: 'no-store',
+      },
+    );
+    expect(blob.type).toBe('application/pdf');
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([37, 80, 68, 70, 45]));
+  });
+
+  it('maps file endpoint errors to ApiError', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        jsonResponse({ error: { code: 'NOT_FOUND', message: 'Submission not found.' } }, 404),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(getSubmissionFile({ id: 'missing', token: 'jwt-token' })).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+      message: 'Submission not found.',
     });
   });
 });

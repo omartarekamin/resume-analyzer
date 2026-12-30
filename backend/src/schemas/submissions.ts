@@ -7,3 +7,9 @@ export const listSubmissionsQuerySchema = z.object({
 });
 
 export type ListSubmissionsQuery = z.infer<typeof listSubmissionsQuerySchema>;
+
+export const submissionIdParamsSchema = z.object({
+  id: z.uuid(),
+});
+
+export type SubmissionIdParams = z.infer<typeof submissionIdParamsSchema>;

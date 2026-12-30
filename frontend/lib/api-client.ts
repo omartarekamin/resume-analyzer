@@ -9,6 +9,8 @@ import {
 
 const FALLBACK_ERROR_MESSAGE = 'Something went wrong. Try again.';
 const UNEXPECTED_RESPONSE_MESSAGE = 'Received an unexpected response from the server.';
+const FILE_ACCEPT =
+  'application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document, */*';
 
 const errorEnvelopeSchema = z.object({
   error: z.object({
@@ -45,6 +47,19 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
+async function readApiError(response: Response): Promise<ApiError> {
+  const payload = await readJson(response);
+  const parsedError = errorEnvelopeSchema.safeParse(payload);
+  if (parsedError.success) {
+    return new ApiError(
+      response.status,
+      parsedError.data.error.code,
+      parsedError.data.error.message,
+    );
+  }
+  return new ApiError(response.status, 'REQUEST_FAILED', FALLBACK_ERROR_MESSAGE);
+}
+
 async function apiRequest<T>(
   method: 'GET' | 'DELETE',
   path: string,
@@ -62,20 +77,12 @@ async function apiRequest<T>(
     init.method = method;
   }
   const response = await fetch(`${getApiBaseUrl()}${path}`, init);
-  const payload = await readJson(response);
 
   if (!response.ok) {
-    const parsedError = errorEnvelopeSchema.safeParse(payload);
-    if (parsedError.success) {
-      throw new ApiError(
-        response.status,
-        parsedError.data.error.code,
-        parsedError.data.error.message,
-      );
-    }
-    throw new ApiError(response.status, 'REQUEST_FAILED', FALLBACK_ERROR_MESSAGE);
+    throw await readApiError(response);
   }
 
+  const payload = await readJson(response);
   const parsed = schema.safeParse(payload);
   if (!parsed.success) {
     throw new ApiError(500, 'INVALID_RESPONSE', UNEXPECTED_RESPONSE_MESSAGE);
@@ -123,4 +130,24 @@ export function listSubmissions({
 
 export function deleteAccount(token: string): Promise<DeleteAccountResponse> {
   return apiDelete(API_ENDPOINTS.account, deleteAccountResponseSchema, token);
+}
+
+export interface GetSubmissionFileParams {
+  id: string;
+  token: string;
+}
+
+export async function getSubmissionFile({ id, token }: GetSubmissionFileParams): Promise<Blob> {
+  const response = await fetch(`${getApiBaseUrl()}${API_ENDPOINTS.submissionFile(id)}`, {
+    headers: {
+      Accept: FILE_ACCEPT,
+      Authorization: `Bearer ${token}`,
+    },
+    cache: 'no-store',
+  });
+
+  if (!response.ok) {
+    throw await readApiError(response);
+  }
+  return response.blob();
 }

@@ -28,6 +28,12 @@ export interface SubmissionRowsPage {
   total: number;
 }
 
+export interface SubmissionFileRow {
+  fileKey: string;
+  fileName: string;
+  mimeType: string;
+}
+
 function buildWhere(userId: string, searchPattern: string | null): SQL | undefined {
   const conditions: SQL[] = [eq(submissions.userId, userId)];
 
@@ -77,4 +83,21 @@ export async function listSubmissionRows({
   const total = totalRows[0]?.total ?? 0;
 
   return { rows, total };
+}
+
+export async function getSubmissionFileRow(
+  userId: string,
+  submissionId: string,
+): Promise<SubmissionFileRow | null> {
+  const rows = await db
+    .select({
+      fileKey: submissions.fileKey,
+      fileName: submissions.fileName,
+      mimeType: submissions.mimeType,
+    })
+    .from(submissions)
+    .where(and(eq(submissions.id, submissionId), eq(submissions.userId, userId)))
+    .limit(1);
+
+  return rows[0] ?? null;
 }

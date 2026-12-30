@@ -2,13 +2,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   listSubmissionRows: vi.fn(),
+  getSubmissionFileRow: vi.fn(),
+  getStoredObject: vi.fn(),
 }));
 
 vi.mock('../db/submissions.js', () => ({
   listSubmissionRows: mocks.listSubmissionRows,
+  getSubmissionFileRow: mocks.getSubmissionFileRow,
 }));
 
-import { buildSearchPattern, listSubmissionsForUser } from './submissions.js';
+vi.mock('./storage.js', () => ({
+  getStoredObject: mocks.getStoredObject,
+}));
+
+import {
+  buildSearchPattern,
+  getSubmissionFileForUser,
+  listSubmissionsForUser,
+} from './submissions.js';
 
 const CREATED_AT = new Date('2026-12-29T10:00:00.000Z');
 const UPDATED_AT = new Date('2026-12-29T10:01:00.000Z');
@@ -108,5 +119,36 @@ describe('listSubmissionsForUser', () => {
     });
     expect(result.items[1]).toMatchObject({ status: 'complete', atsScore: null });
     expect(result.pagination).toEqual({ page: 2, limit: 10, total: 21, totalPages: 3 });
+  });
+});
+
+describe('getSubmissionFileForUser', () => {
+  it('loads the stored bytes for an owned submission', async () => {
+    const bytes = new Uint8Array([37, 80, 68, 70, 45]);
+    mocks.getSubmissionFileRow.mockResolvedValue({
+      fileKey: 'user-1/file.pdf',
+      fileName: 'resume.pdf',
+      mimeType: 'application/pdf',
+    });
+    mocks.getStoredObject.mockResolvedValue(bytes);
+
+    await expect(getSubmissionFileForUser('user-1', 'submission-1')).resolves.toEqual({
+      bytes,
+      fileName: 'resume.pdf',
+      mimeType: 'application/pdf',
+    });
+    expect(mocks.getSubmissionFileRow).toHaveBeenCalledWith('user-1', 'submission-1');
+    expect(mocks.getStoredObject).toHaveBeenCalledWith('user-1/file.pdf');
+  });
+
+  it('returns not found for another user or a missing submission without reading storage', async () => {
+    mocks.getSubmissionFileRow.mockResolvedValue(null);
+
+    await expect(getSubmissionFileForUser('user-1', 'submission-2')).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+      message: 'Submission not found.',
+    });
+    expect(mocks.getStoredObject).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import {
   DeleteObjectsCommand,
+  GetObjectCommand,
   ListObjectsV2Command,
   S3Client,
   type DeleteObjectsCommandOutput,
@@ -8,14 +9,16 @@ import { env } from '../config/env.js';
 import { AppError } from '../lib/app-error.js';
 
 const DELETE_BATCH_SIZE = 1000;
+const ACCOUNT_DELETE_CONFIG_ERROR = 'Account deletion is not configured.';
 const ACCOUNT_DELETE_ERROR = 'Could not delete your account. Try again.';
+const RESUME_FILE_ERROR = 'Could not load the resume file. Try again.';
 
 interface StorageConfig {
   client: S3Client;
   bucket: string;
 }
 
-function readStorageConfig(): StorageConfig {
+function readStorageConfig(configErrorMessage = ACCOUNT_DELETE_CONFIG_ERROR): StorageConfig {
   const {
     AWS_ACCESS_KEY_ID,
     AWS_SECRET_ACCESS_KEY,
@@ -31,7 +34,7 @@ function readStorageConfig(): StorageConfig {
     !AWS_REGION ||
     !S3_BUCKET_NAME
   ) {
-    throw new AppError(500, 'INTERNAL_ERROR', 'Account deletion is not configured.');
+    throw new AppError(500, 'INTERNAL_ERROR', configErrorMessage);
   }
 
   const client = new S3Client({
@@ -92,6 +95,23 @@ async function deleteKeys(client: S3Client, bucket: string, keys: string[]): Pro
     if ((result.Errors?.length ?? 0) > 0) {
       throw new AppError(500, 'INTERNAL_ERROR', ACCOUNT_DELETE_ERROR);
     }
+  }
+}
+
+export async function getStoredObject(fileKey: string): Promise<Uint8Array> {
+  const { client, bucket } = readStorageConfig(RESUME_FILE_ERROR);
+
+  try {
+    const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: fileKey }));
+    if (!result.Body) {
+      throw new AppError(500, 'INTERNAL_ERROR', RESUME_FILE_ERROR);
+    }
+    return await result.Body.transformToByteArray();
+  } catch (error) {
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError(500, 'INTERNAL_ERROR', RESUME_FILE_ERROR);
   }
 }
 

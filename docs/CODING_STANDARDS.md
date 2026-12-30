@@ -54,7 +54,7 @@ frontend/
 
 **API calls**
 
-- All backend calls go through `lib/api-client.ts`, which reads the JWT from Neon Auth (`authClient.getSession()` returns it as `session.token` on the client; the server uses `auth.token()`, since `auth.getSession()` returns the opaque session token), adds it as the bearer token, and parses the response with Zod.
+- All backend calls go through `lib/api-client.ts`, which takes the JWT from `getAccessToken()` (`lib/auth/token.ts`, which calls `authClient.token()` on the client; the server uses `auth.token()`), adds it as the bearer token, and parses the response with Zod. Do not use `authClient.getSession()` for the bearer token: cached session responses return the opaque session token instead of a JWT.
 - The backend derives the user ID from the verified token's `sub` claim. The frontend never sends a user ID.
 - Get the token from `getSession()` when the request is made. Never store it in `localStorage`.
 - Only public values use `NEXT_PUBLIC_`.
