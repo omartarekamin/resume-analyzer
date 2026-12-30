@@ -7,7 +7,18 @@ import { cn } from '@/lib/utils';
 const NAV_LINK_CLASS =
   'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-midnight transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 
-export function AppHeader({ userName }: { userName: string }) {
+const ACTIVE_NAV_LINK_CLASS =
+  'inline-flex items-center gap-1.5 rounded-full bg-midnight px-3 py-1.5 text-sm font-semibold text-sea-mist focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
+
+export type HeaderSection = 'dashboard' | 'new-analysis' | 'account';
+
+export function AppHeader({
+  userName,
+  active = 'dashboard',
+}: {
+  userName: string;
+  active?: HeaderSection;
+}) {
   const initials = getInitials(userName);
 
   return (
@@ -25,17 +36,25 @@ export function AppHeader({ userName }: { userName: string }) {
         <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-1">
           <Link
             href="/dashboard"
-            aria-current="page"
-            className="inline-flex items-center gap-1.5 rounded-full bg-midnight px-3 py-1.5 text-sm font-semibold text-sea-mist focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            aria-current={active === 'dashboard' ? 'page' : undefined}
+            className={active === 'dashboard' ? ACTIVE_NAV_LINK_CLASS : NAV_LINK_CLASS}
           >
             <LayoutGridIcon className="size-4" aria-hidden="true" />
             Dashboard
           </Link>
-          <Link href="/submissions/new" className={NAV_LINK_CLASS}>
+          <Link
+            href="/submissions/new"
+            aria-current={active === 'new-analysis' ? 'page' : undefined}
+            className={active === 'new-analysis' ? ACTIVE_NAV_LINK_CLASS : NAV_LINK_CLASS}
+          >
             <PlusIcon className="size-4" aria-hidden="true" />
             New analysis
           </Link>
-          <Link href="/account" className={NAV_LINK_CLASS}>
+          <Link
+            href="/account"
+            aria-current={active === 'account' ? 'page' : undefined}
+            className={active === 'account' ? ACTIVE_NAV_LINK_CLASS : NAV_LINK_CLASS}
+          >
             <UserIcon className="size-4" aria-hidden="true" />
             Account
           </Link>

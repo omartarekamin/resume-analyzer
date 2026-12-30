@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { API_ENDPOINTS } from '@/lib/api-endpoints';
-import { submissionsListResponseSchema, type SubmissionsListResponse } from '@/lib/schemas';
+import {
+  deleteAccountResponseSchema,
+  submissionsListResponseSchema,
+  type DeleteAccountResponse,
+  type SubmissionsListResponse,
+} from '@/lib/schemas';
 
 const FALLBACK_ERROR_MESSAGE = 'Something went wrong. Try again.';
 const UNEXPECTED_RESPONSE_MESSAGE = 'Received an unexpected response from the server.';
@@ -40,14 +45,23 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-export async function apiGet<T>(path: string, schema: z.ZodType<T>, token: string): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+async function apiRequest<T>(
+  method: 'GET' | 'DELETE',
+  path: string,
+  schema: z.ZodType<T>,
+  token: string,
+): Promise<T> {
+  const init: RequestInit = {
     headers: {
       Accept: 'application/json',
       Authorization: `Bearer ${token}`,
     },
     cache: 'no-store',
-  });
+  };
+  if (method !== 'GET') {
+    init.method = method;
+  }
+  const response = await fetch(`${getApiBaseUrl()}${path}`, init);
   const payload = await readJson(response);
 
   if (!response.ok) {
@@ -67,6 +81,14 @@ export async function apiGet<T>(path: string, schema: z.ZodType<T>, token: strin
     throw new ApiError(500, 'INVALID_RESPONSE', UNEXPECTED_RESPONSE_MESSAGE);
   }
   return parsed.data;
+}
+
+export function apiGet<T>(path: string, schema: z.ZodType<T>, token: string): Promise<T> {
+  return apiRequest('GET', path, schema, token);
+}
+
+export function apiDelete<T>(path: string, schema: z.ZodType<T>, token: string): Promise<T> {
+  return apiRequest('DELETE', path, schema, token);
 }
 
 export interface ListSubmissionsParams {
@@ -97,4 +119,8 @@ export function listSubmissions({
     submissionsListResponseSchema,
     token,
   );
+}
+
+export function deleteAccount(token: string): Promise<DeleteAccountResponse> {
+  return apiDelete(API_ENDPOINTS.account, deleteAccountResponseSchema, token);
 }

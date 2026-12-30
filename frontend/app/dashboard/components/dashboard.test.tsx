@@ -23,7 +23,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => mocks.searchParams,
 }));
 
-import { AppHeader } from './app-header';
+import { AppHeader } from '@/components/app-header';
 import { DashboardLoading } from './dashboard-loading';
 import { DashboardView } from './dashboard-view';
 import { SubmissionCard } from './submission-card';
@@ -331,5 +331,12 @@ describe('AppHeader', () => {
     expect(html).toContain('href="/account"');
     expect(html).toContain('Signed in as Omar Tarek');
     expect(html).toContain('>OT<');
+  });
+
+  it('marks the active navigation section', () => {
+    const html = renderToStaticMarkup(<AppHeader userName="Omar Tarek" active="account" />);
+
+    expect(html).toMatch(/aria-current="page"[^>]*href="\/account"/);
+    expect(html).not.toMatch(/aria-current="page"[^>]*href="\/dashboard"/);
   });
 });

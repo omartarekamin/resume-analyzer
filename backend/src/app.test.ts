@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => {
     createRemoteJWKSet: vi.fn(() => 'jwks'),
     jwtVerify: vi.fn(),
     listSubmissionsForUser: vi.fn(),
+    deleteAccountForUser: vi.fn(),
   };
 });
 
@@ -21,6 +22,10 @@ vi.mock('jose', () => ({
 
 vi.mock('./services/submissions.js', () => ({
   listSubmissionsForUser: mocks.listSubmissionsForUser,
+}));
+
+vi.mock('./services/account.js', () => ({
+  deleteAccountForUser: mocks.deleteAccountForUser,
 }));
 
 describe('API routes', () => {
@@ -58,6 +63,7 @@ describe('API routes', () => {
       items: [],
       pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
     });
+    mocks.deleteAccountForUser.mockResolvedValue(undefined);
   });
 
   it('returns the health status without auth', async () => {
@@ -113,6 +119,24 @@ describe('API routes', () => {
     await expect(response.json()).resolves.toEqual({
       error: { code: 'VALIDATION_ERROR', message: 'The request is invalid.' },
     });
+  });
+
+  it('requires authentication to delete the account', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/account`, { method: 'DELETE' });
+
+    expect(response.status).toBe(401);
+    expect(mocks.deleteAccountForUser).not.toHaveBeenCalled();
+  });
+
+  it('deletes the authenticated user account', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/account`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer valid-token' },
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ data: { deleted: true } });
+    expect(mocks.deleteAccountForUser).toHaveBeenCalledWith('user-1');
   });
 
   it('answers CORS preflight requests for the configured frontend origin', async () => {

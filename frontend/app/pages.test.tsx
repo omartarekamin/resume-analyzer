@@ -75,11 +75,20 @@ describe('pages', () => {
     expect(html).toContain('Loading');
   });
 
+  it('renders the account page with a loading fallback', async () => {
+    const { default: AccountPage, metadata } = await import('./account/page');
+    const html = renderToStaticMarkup(<AccountPage />);
+
+    expect(metadata.title).toBe('Account | Resume Analyzer');
+    expect(html).toContain('Loading account');
+  });
+
   it('provides loading.tsx and error.tsx for every page', async () => {
     const reset = vi.fn();
     const loadingPages = [
       { module: await import('./loading'), text: 'Loading' },
       { module: await import('./dashboard/loading'), text: 'Loading submissions' },
+      { module: await import('./account/loading'), text: 'Loading account' },
       { module: await import('./login/loading'), text: 'Loading' },
       { module: await import('./sign-up/loading'), text: 'Loading' },
     ];
@@ -91,6 +100,7 @@ describe('pages', () => {
     const errorPages = [
       { module: await import('./error'), text: 'Something went wrong' },
       { module: await import('./dashboard/error'), text: 'Could not load your dashboard' },
+      { module: await import('./account/error'), text: 'Could not load your account' },
       { module: await import('./login/error'), text: 'login page' },
       { module: await import('./sign-up/error'), text: 'sign-up page' },
     ];

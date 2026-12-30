@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { AppHeader } from './components/app-header';
+import { AppHeader } from '@/components/app-header';
 import { DashboardLoading } from './components/dashboard-loading';
 import { DashboardView } from './components/dashboard-view';
 import { loadDashboardData } from './data';

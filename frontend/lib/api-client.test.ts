@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SubmissionsListResponse } from './schemas';
 
-import { apiGet, ApiError, listSubmissions } from './api-client';
-import { submissionsListResponseSchema } from './schemas';
+import { apiDelete, apiGet, ApiError, deleteAccount, listSubmissions } from './api-client';
+import { deleteAccountResponseSchema, submissionsListResponseSchema } from './schemas';
 
 const VALID_RESPONSE: SubmissionsListResponse = {
   data: {
@@ -137,6 +137,40 @@ describe('listSubmissions', () => {
   });
 });
 
+describe('deleteAccount', () => {
+  it('sends a DELETE request with the bearer token and parses the response', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ data: { deleted: true } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(deleteAccount('jwt-token')).resolves.toEqual({ data: { deleted: true } });
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:4000/api/v1/account', {
+      method: 'DELETE',
+      headers: { Accept: 'application/json', Authorization: 'Bearer jwt-token' },
+      cache: 'no-store',
+    });
+  });
+
+  it('rejects an unexpected delete response and maps API errors', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ data: { deleted: false } }))
+      .mockResolvedValueOnce(
+        jsonResponse({ error: { code: 'UNAUTHORIZED', message: 'Log in again.' } }, 401),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(deleteAccount('jwt-token')).rejects.toMatchObject({
+      status: 500,
+      code: 'INVALID_RESPONSE',
+    });
+    await expect(deleteAccount('jwt-token')).rejects.toMatchObject({
+      status: 401,
+      code: 'UNAUTHORIZED',
+      message: 'Log in again.',
+    });
+  });
+});
+
 describe('apiGet and ApiError', () => {
   it('exposes status and code on ApiError', () => {
     const error = new ApiError(404, 'NOT_FOUND', 'Missing.');
@@ -155,5 +189,18 @@ describe('apiGet and ApiError', () => {
     await expect(
       apiGet('/api/v1/submissions', submissionsListResponseSchema, 'jwt-token'),
     ).resolves.toEqual(VALID_RESPONSE);
+  });
+
+  it('sends DELETE requests from apiDelete', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ data: { deleted: true } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      apiDelete('/api/v1/account', deleteAccountResponseSchema, 'jwt-token'),
+    ).resolves.toEqual({ data: { deleted: true } });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:4000/api/v1/account',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
   });
 });

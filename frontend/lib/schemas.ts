@@ -33,3 +33,10 @@ export const submissionsListResponseSchema = z.object({
   }),
 });
 export type SubmissionsListResponse = z.infer<typeof submissionsListResponseSchema>;
+
+export const deleteAccountResponseSchema = z.object({
+  data: z.object({
+    deleted: z.literal(true),
+  }),
+});
+export type DeleteAccountResponse = z.infer<typeof deleteAccountResponseSchema>;

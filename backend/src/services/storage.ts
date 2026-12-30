@@ -1,0 +1,118 @@
+import {
+  DeleteObjectsCommand,
+  ListObjectsV2Command,
+  S3Client,
+  type DeleteObjectsCommandOutput,
+} from '@aws-sdk/client-s3';
+import { env } from '../config/env.js';
+import { AppError } from '../lib/app-error.js';
+
+const DELETE_BATCH_SIZE = 1000;
+const ACCOUNT_DELETE_ERROR = 'Could not delete your account. Try again.';
+
+interface StorageConfig {
+  client: S3Client;
+  bucket: string;
+}
+
+function readStorageConfig(): StorageConfig {
+  const {
+    AWS_ACCESS_KEY_ID,
+    AWS_SECRET_ACCESS_KEY,
+    AWS_ENDPOINT_URL_S3,
+    AWS_REGION,
+    S3_BUCKET_NAME,
+  } = env;
+
+  if (
+    !AWS_ACCESS_KEY_ID ||
+    !AWS_SECRET_ACCESS_KEY ||
+    !AWS_ENDPOINT_URL_S3 ||
+    !AWS_REGION ||
+    !S3_BUCKET_NAME
+  ) {
+    throw new AppError(500, 'INTERNAL_ERROR', 'Account deletion is not configured.');
+  }
+
+  const client = new S3Client({
+    region: AWS_REGION,
+    endpoint: AWS_ENDPOINT_URL_S3,
+    forcePathStyle: true,
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    credentials: {
+      accessKeyId: AWS_ACCESS_KEY_ID,
+      secretAccessKey: AWS_SECRET_ACCESS_KEY,
+    },
+  });
+
+  return { client, bucket: S3_BUCKET_NAME };
+}
+
+export function ensureStorageConfigured(): void {
+  readStorageConfig();
+}
+
+async function listKeys(client: S3Client, bucket: string, prefix: string): Promise<string[]> {
+  const keys: string[] = [];
+  let continuationToken: string | undefined;
+
+  do {
+    const result = await client.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        Prefix: prefix,
+        ContinuationToken: continuationToken,
+      }),
+    );
+
+    for (const item of result.Contents ?? []) {
+      if (item.Key) {
+        keys.push(item.Key);
+      }
+    }
+
+    continuationToken = result.IsTruncated ? result.NextContinuationToken : undefined;
+  } while (continuationToken);
+
+  return keys;
+}
+
+async function deleteKeys(client: S3Client, bucket: string, keys: string[]): Promise<void> {
+  for (let index = 0; index < keys.length; index += DELETE_BATCH_SIZE) {
+    const batch = keys.slice(index, index + DELETE_BATCH_SIZE);
+    const result: DeleteObjectsCommandOutput = await client.send(
+      new DeleteObjectsCommand({
+        Bucket: bucket,
+        Delete: {
+          Objects: batch.map((key) => ({ Key: key })),
+          Quiet: true,
+        },
+      }),
+    );
+    if ((result.Errors?.length ?? 0) > 0) {
+      throw new AppError(500, 'INTERNAL_ERROR', ACCOUNT_DELETE_ERROR);
+    }
+  }
+}
+
+export async function deleteUserObjects(userId: string): Promise<void> {
+  const { client, bucket } = readStorageConfig();
+  const prefix = `${userId}/`;
+
+  try {
+    const keys = await listKeys(client, bucket, prefix);
+    if (keys.length > 0) {
+      await deleteKeys(client, bucket, keys);
+    }
+
+    const remaining = await listKeys(client, bucket, prefix);
+    if (remaining.length > 0) {
+      throw new AppError(500, 'INTERNAL_ERROR', ACCOUNT_DELETE_ERROR);
+    }
+  } catch (error) {
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError(500, 'INTERNAL_ERROR', ACCOUNT_DELETE_ERROR);
+  }
+}
