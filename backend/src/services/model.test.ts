@@ -133,7 +133,7 @@ describe('runAnalysisModel', () => {
         jobDescription: 'Job description',
       }),
     );
-    expect(call.maxOutputTokens).toBe(8000);
+    expect(call.maxOutputTokens).toBe(10000);
     expect(call.providerOptions).toEqual({
       deepseek: { thinking: { type: 'disabled' } },
     });
