@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import './globals.css';
 import { Instrument_Sans, Instrument_Serif, JetBrains_Mono } from 'next/font/google';
@@ -24,7 +25,7 @@ export const metadata: Metadata = {
   description: 'Get clear feedback on your resume for a target job.',
 };
 
-export default function RootLayout({ children }: LayoutProps<'/'>) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"

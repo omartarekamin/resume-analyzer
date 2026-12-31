@@ -33,7 +33,7 @@ describe('pages', () => {
   it('renders the root layout', async () => {
     const { default: RootLayout, metadata } = await import('./layout');
     const html = renderToStaticMarkup(
-      <RootLayout params={Promise.resolve({})}>
+      <RootLayout>
         <main>Content</main>
       </RootLayout>,
     );
