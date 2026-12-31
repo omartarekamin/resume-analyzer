@@ -334,6 +334,35 @@ describe('SubmissionStateView and ResultsLoading', () => {
     expect(failed).toContain('Analysis failed');
   });
 
+  it('lets the user delete a failed submission from its state view', async () => {
+    render(
+      <SubmissionStateView
+        submission={{ ...PENDING, status: 'failed', failureCode: 'invalid_output' }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete submission' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Northwind Labs');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete submission permanently' }));
+
+    await waitFor(() => {
+      expect(mocks.deleteSubmission).toHaveBeenCalledWith('submission-1', 'jwt-token');
+    });
+    expect(mocks.push).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('does not show a delete action while pending or analyzing', () => {
+    const pending = renderToStaticMarkup(<SubmissionStateView submission={PENDING} />);
+    const analyzing = renderToStaticMarkup(
+      <SubmissionStateView submission={{ ...PENDING, status: 'analyzing' }} />,
+    );
+
+    expect(pending).not.toContain('Delete submission');
+    expect(analyzing).not.toContain('Delete submission');
+  });
+
   it('renders the loading skeleton state', () => {
     const html = renderToStaticMarkup(<ResultsLoading />);
 

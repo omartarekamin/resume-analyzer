@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   getSubmissionForUser: vi.fn(),
   deleteSubmissionForUser: vi.fn(),
   getSubmissionFileForUser: vi.fn(),
+  createSubmissionForUser: vi.fn(),
+  analyzeSubmissionForUser: vi.fn(),
 }));
 
 vi.mock('../services/submissions.js', () => ({
@@ -13,9 +15,13 @@ vi.mock('../services/submissions.js', () => ({
   getSubmissionForUser: mocks.getSubmissionForUser,
   deleteSubmissionForUser: mocks.deleteSubmissionForUser,
   getSubmissionFileForUser: mocks.getSubmissionFileForUser,
+  createSubmissionForUser: mocks.createSubmissionForUser,
+  analyzeSubmissionForUser: mocks.analyzeSubmissionForUser,
 }));
 
 import {
+  analyzeSubmission,
+  createSubmission,
   deleteSubmission,
   getSubmission,
   getSubmissionFile,
@@ -33,6 +39,14 @@ function createResponse(locals: Record<string, unknown> = { userId: 'user-1' }) 
   const res = { locals, json, setHeader, status, send } as unknown as Response;
   return { res, json, headers, send, status };
 }
+
+const VALID_FIELDS = {
+  companyName: '  Northwind Labs  ',
+  jobTitle: '  Senior Frontend Engineer  ',
+  jobDescription: '  Full job description that is long enough  ',
+};
+
+const RESUME_BUFFER = Buffer.from('%PDF-1.7', 'latin1');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -73,6 +87,97 @@ describe('listSubmissions controller', () => {
     const req = { query: { page: '0' } } as unknown as Request;
 
     await expect(listSubmissions(req, res)).rejects.toMatchObject({ name: 'ZodError' });
+  });
+});
+
+describe('createSubmission controller', () => {
+  it('parses fields, maps the uploaded file and returns 201', async () => {
+    const detail = { id: 'submission-1', status: 'pending' };
+    mocks.createSubmissionForUser.mockResolvedValue(detail);
+    const { res, json, status } = createResponse();
+    const req = {
+      body: VALID_FIELDS,
+      file: {
+        buffer: RESUME_BUFFER,
+        originalname: 'resume.pdf',
+        mimetype: 'application/pdf',
+      },
+    } as unknown as Request;
+
+    await createSubmission(req, res);
+
+    expect(mocks.createSubmissionForUser).toHaveBeenCalledWith('user-1', {
+      companyName: 'Northwind Labs',
+      jobTitle: 'Senior Frontend Engineer',
+      jobDescription: 'Full job description that is long enough',
+      resume: {
+        bytes: RESUME_BUFFER,
+        fileName: 'resume.pdf',
+        mimeType: 'application/pdf',
+      },
+    });
+    expect(status).toHaveBeenCalledWith(201);
+    expect(json).toHaveBeenCalledWith({ data: detail });
+  });
+
+  it('rejects missing files, invalid fields and missing users', async () => {
+    const { res } = createResponse();
+    const withoutFile = { body: VALID_FIELDS } as unknown as Request;
+    await expect(createSubmission(withoutFile, res)).rejects.toMatchObject({
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      message: 'Choose a PDF or .docx resume.',
+    });
+
+    const invalidFields = {
+      body: { ...VALID_FIELDS, companyName: '   ' },
+      file: { buffer: RESUME_BUFFER, originalname: 'resume.pdf', mimetype: 'application/pdf' },
+    } as unknown as Request;
+    await expect(createSubmission(invalidFields, res)).rejects.toMatchObject({
+      name: 'ZodError',
+    });
+
+    const withFile = {
+      body: VALID_FIELDS,
+      file: { buffer: RESUME_BUFFER, originalname: 'resume.pdf', mimetype: 'application/pdf' },
+    } as unknown as Request;
+    await expect(createSubmission(withFile, createResponse({}).res)).rejects.toMatchObject({
+      status: 401,
+      code: 'UNAUTHORIZED',
+    });
+    expect(mocks.createSubmissionForUser).not.toHaveBeenCalled();
+  });
+});
+
+describe('analyzeSubmission controller', () => {
+  const SUBMISSION_ID = '00000000-0000-4000-8000-000000000001';
+
+  it('analyzes the owned submission and returns the detail', async () => {
+    const detail = { id: SUBMISSION_ID, status: 'complete' };
+    mocks.analyzeSubmissionForUser.mockResolvedValue(detail);
+    const { res, json } = createResponse();
+    const req = { params: { id: SUBMISSION_ID } } as unknown as Request;
+
+    await analyzeSubmission(req, res);
+
+    expect(mocks.analyzeSubmissionForUser).toHaveBeenCalledWith('user-1', SUBMISSION_ID);
+    expect(json).toHaveBeenCalledWith({ data: detail });
+  });
+
+  it('rejects invalid ids and missing users', async () => {
+    await expect(
+      analyzeSubmission(
+        { params: { id: 'not-a-uuid' } } as unknown as Request,
+        createResponse().res,
+      ),
+    ).rejects.toMatchObject({ name: 'ZodError' });
+
+    await expect(
+      analyzeSubmission(
+        { params: { id: SUBMISSION_ID } } as unknown as Request,
+        createResponse({}).res,
+      ),
+    ).rejects.toMatchObject({ status: 401, code: 'UNAUTHORIZED' });
   });
 });
 

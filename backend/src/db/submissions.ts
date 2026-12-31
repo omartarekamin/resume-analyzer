@@ -1,6 +1,13 @@
-import { and, count, desc, eq, ilike, or, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, inArray, lt, or, type SQL } from 'drizzle-orm';
 import { db } from './client.js';
-import { analysisResults, submissions, type FailureCode, type SubmissionStatus } from './schema.js';
+import {
+  analysisResults,
+  submissions,
+  type FailureCode,
+  type Submission,
+  type SubmissionStatus,
+} from './schema.js';
+import type { AnalysisResult } from '../schemas/analysis.js';
 
 export interface ListSubmissionRowsParams {
   userId: string;
@@ -39,6 +46,7 @@ export interface SubmissionDetailRow {
   companyName: string;
   jobTitle: string;
   jobDescription: string;
+  fileKey: string;
   fileName: string;
   fileSize: number;
   mimeType: string;
@@ -48,6 +56,17 @@ export interface SubmissionDetailRow {
   createdAt: Date;
   updatedAt: Date;
   result: unknown;
+}
+
+export interface CreateSubmissionRowInput {
+  userId: string;
+  companyName: string;
+  jobTitle: string;
+  jobDescription: string;
+  fileKey: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
 }
 
 function buildWhere(userId: string, searchPattern: string | null): SQL | undefined {
@@ -128,6 +147,7 @@ export async function getSubmissionDetailRow(
       companyName: submissions.companyName,
       jobTitle: submissions.jobTitle,
       jobDescription: submissions.jobDescription,
+      fileKey: submissions.fileKey,
       fileName: submissions.fileName,
       fileSize: submissions.fileSize,
       mimeType: submissions.mimeType,
@@ -144,6 +164,151 @@ export async function getSubmissionDetailRow(
     .limit(1);
 
   return rows[0] ?? null;
+}
+
+export async function createSubmissionRow(input: CreateSubmissionRowInput): Promise<Submission> {
+  const rows = await db.insert(submissions).values(input).returning();
+  const row = rows[0];
+  if (!row) {
+    throw new Error('Failed to create the submission row.');
+  }
+  return row;
+}
+
+export async function markSubmissionAnalyzing(
+  userId: string,
+  submissionId: string,
+  startedAt: Date,
+): Promise<boolean> {
+  const rows = await db
+    .update(submissions)
+    .set({
+      status: 'analyzing',
+      analyzingStartedAt: startedAt,
+      failureCode: null,
+      updatedAt: startedAt,
+    })
+    .where(
+      and(
+        eq(submissions.id, submissionId),
+        eq(submissions.userId, userId),
+        inArray(submissions.status, ['pending', 'failed']),
+      ),
+    )
+    .returning({ id: submissions.id });
+
+  return rows.length > 0;
+}
+
+export async function markSubmissionFailed(
+  userId: string,
+  submissionId: string,
+  failureCode: FailureCode,
+): Promise<void> {
+  await db
+    .update(submissions)
+    .set({
+      status: 'failed',
+      failureCode,
+      analyzingStartedAt: null,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(submissions.id, submissionId),
+        eq(submissions.userId, userId),
+        eq(submissions.status, 'analyzing'),
+      ),
+    );
+}
+
+export async function failStaleSubmissionRow(
+  userId: string,
+  submissionId: string,
+  cutoff: Date,
+): Promise<void> {
+  await db
+    .update(submissions)
+    .set({
+      status: 'failed',
+      failureCode: 'interrupted',
+      analyzingStartedAt: null,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(submissions.id, submissionId),
+        eq(submissions.userId, userId),
+        eq(submissions.status, 'analyzing'),
+        lt(submissions.analyzingStartedAt, cutoff),
+      ),
+    );
+}
+
+export async function recoverInterruptedSubmissionRows(): Promise<void> {
+  await db
+    .update(submissions)
+    .set({
+      status: 'failed',
+      failureCode: 'interrupted',
+      analyzingStartedAt: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(submissions.status, 'analyzing'));
+}
+
+export async function saveAnalysisResultRow(
+  userId: string,
+  submissionId: string,
+  result: AnalysisResult,
+  promptVersion: string,
+  model: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    const updated = await tx
+      .update(submissions)
+      .set({
+        status: 'complete',
+        failureCode: null,
+        analyzingStartedAt: null,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(submissions.id, submissionId),
+          eq(submissions.userId, userId),
+          eq(submissions.status, 'analyzing'),
+        ),
+      )
+      .returning({ id: submissions.id });
+
+    if (updated.length === 0) {
+      return false;
+    }
+
+    await tx
+      .insert(analysisResults)
+      .values({
+        submissionId,
+        promptVersion,
+        model,
+        overallScore: result.feedback.overallScore,
+        result,
+      })
+      .onConflictDoUpdate({
+        target: analysisResults.submissionId,
+        set: {
+          promptVersion,
+          model,
+          overallScore: result.feedback.overallScore,
+          result,
+          updatedAt: now,
+        },
+      });
+
+    return true;
+  });
 }
 
 export async function deleteSubmissionRow(userId: string, submissionId: string): Promise<void> {

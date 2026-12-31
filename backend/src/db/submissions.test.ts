@@ -3,17 +3,30 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   select: vi.fn(),
   transaction: vi.fn(),
+  update: vi.fn(),
+  insert: vi.fn(),
 }));
 
 vi.mock('./client.js', () => ({
-  db: { select: mocks.select, transaction: mocks.transaction },
+  db: {
+    select: mocks.select,
+    transaction: mocks.transaction,
+    update: mocks.update,
+    insert: mocks.insert,
+  },
 }));
 
 import {
+  createSubmissionRow,
   deleteSubmissionRow,
+  failStaleSubmissionRow,
   getSubmissionDetailRow,
   getSubmissionFileRow,
   listSubmissionRows,
+  markSubmissionAnalyzing,
+  markSubmissionFailed,
+  recoverInterruptedSubmissionRows,
+  saveAnalysisResultRow,
 } from './submissions.js';
 
 const ROW = {
@@ -145,6 +158,163 @@ describe('getSubmissionDetailRow', () => {
     setupDetailDb([]);
 
     await expect(getSubmissionDetailRow('user-1', 'submission-2')).resolves.toBeNull();
+  });
+});
+
+const VALID_RESULT = {
+  feedback: {
+    overallScore: 84,
+    ATS: { score: 88, tips: [{ type: 'good' as const, tip: 'Clear headings.' }] },
+    toneAndStyle: { score: 81, tips: [{ type: 'good' as const, tip: 'Direct tone.' }] },
+    content: { score: 79, tips: [{ type: 'improve' as const, tip: 'Add measurable results.' }] },
+    structure: { score: 86, tips: [{ type: 'good' as const, tip: 'Clear order.' }] },
+    skills: { score: 83, tips: [{ type: 'good' as const, tip: 'Relevant tools.' }] },
+  },
+  keywords: { matched: ['React'], missing: ['Docker'] },
+  exampleRewrites: [
+    {
+      original: 'Worked on the app.',
+      improved: 'Built [feature] using [tool].',
+      note: 'Use a real result you can support.',
+    },
+  ],
+};
+
+function setupUpdate(rows: unknown[]) {
+  const returning = vi.fn().mockResolvedValue(rows);
+  const where = vi.fn(() => ({ returning }));
+  const set = vi.fn(() => ({ where }));
+  mocks.update.mockReturnValue({ set });
+  return { set, where, returning };
+}
+
+describe('createSubmissionRow', () => {
+  it('inserts and returns the new submission row', async () => {
+    const returning = vi.fn().mockResolvedValue([ROW]);
+    const values = vi.fn(() => ({ returning }));
+    mocks.insert.mockReturnValue({ values });
+
+    const input = {
+      userId: 'user-1',
+      companyName: 'Northwind Labs',
+      jobTitle: 'Senior Frontend Engineer',
+      jobDescription: 'Full job description',
+      fileKey: 'user-1/file.pdf',
+      fileName: 'resume.pdf',
+      fileSize: 253952,
+      mimeType: 'application/pdf',
+    };
+
+    await expect(createSubmissionRow(input)).resolves.toEqual(ROW);
+    expect(values).toHaveBeenCalledWith(input);
+  });
+
+  it('throws when the insert returns no row', async () => {
+    mocks.insert.mockReturnValue({
+      values: vi.fn(() => ({ returning: vi.fn().mockResolvedValue([]) })),
+    });
+
+    await expect(
+      createSubmissionRow({
+        userId: 'user-1',
+        companyName: 'Northwind Labs',
+        jobTitle: 'Senior Frontend Engineer',
+        jobDescription: 'Full job description',
+        fileKey: 'user-1/file.pdf',
+        fileName: 'resume.pdf',
+        fileSize: 253952,
+        mimeType: 'application/pdf',
+      }),
+    ).rejects.toThrow('Failed to create the submission row.');
+  });
+});
+
+describe('analysis status row updates', () => {
+  it('moves pending or failed rows to analyzing with a conditional update', async () => {
+    const chain = setupUpdate([{ id: 'submission-1' }]);
+    const startedAt = new Date('2026-12-29T10:00:00.000Z');
+
+    await expect(markSubmissionAnalyzing('user-1', 'submission-1', startedAt)).resolves.toBe(true);
+    expect(chain.set).toHaveBeenCalledWith({
+      status: 'analyzing',
+      analyzingStartedAt: startedAt,
+      failureCode: null,
+      updatedAt: startedAt,
+    });
+
+    setupUpdate([]);
+    await expect(markSubmissionAnalyzing('user-1', 'submission-1', startedAt)).resolves.toBe(false);
+  });
+
+  it('marks failed, stale and interrupted rows as failed', async () => {
+    setupUpdate([]);
+    await markSubmissionFailed('user-1', 'submission-1', 'timeout');
+    expect(mocks.update).toHaveBeenCalledOnce();
+
+    setupUpdate([]);
+    await failStaleSubmissionRow('user-1', 'submission-1', new Date('2026-12-29T09:57:00.000Z'));
+    expect(mocks.update).toHaveBeenCalledTimes(2);
+
+    setupUpdate([]);
+    await recoverInterruptedSubmissionRows();
+    expect(mocks.update).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('saveAnalysisResultRow', () => {
+  it('marks the submission complete and upserts the result in one transaction', async () => {
+    const updateReturning = vi.fn().mockResolvedValue([{ id: 'submission-1' }]);
+    const updateWhere = vi.fn(() => ({ returning: updateReturning }));
+    const updateSet = vi.fn(() => ({ where: updateWhere }));
+    const onConflictDoUpdate = vi.fn().mockResolvedValue(undefined);
+    const insertValues = vi.fn(() => ({ onConflictDoUpdate }));
+    const tx = {
+      update: vi.fn(() => ({ set: updateSet })),
+      insert: vi.fn(() => ({ values: insertValues })),
+    };
+    mocks.transaction.mockImplementation((callback: (client: typeof tx) => unknown) =>
+      Promise.resolve(callback(tx)),
+    );
+
+    await expect(
+      saveAnalysisResultRow('user-1', 'submission-1', VALID_RESULT, 'prompt-v1', 'model-1'),
+    ).resolves.toBe(true);
+
+    expect(insertValues).toHaveBeenCalledWith({
+      submissionId: 'submission-1',
+      promptVersion: 'prompt-v1',
+      model: 'model-1',
+      overallScore: 84,
+      result: VALID_RESULT,
+    });
+    expect(onConflictDoUpdate).toHaveBeenCalledOnce();
+    const conflictCall = onConflictDoUpdate.mock.calls[0] as [
+      { target: unknown; set: Record<string, unknown> },
+    ];
+    expect(conflictCall[0].target).toBeDefined();
+    expect(conflictCall[0].set).toMatchObject({
+      promptVersion: 'prompt-v1',
+      model: 'model-1',
+      overallScore: 84,
+      result: VALID_RESULT,
+    });
+  });
+
+  it('does not write a result when the row was deleted or is no longer analyzing', async () => {
+    const tx = {
+      update: vi.fn(() => ({
+        set: vi.fn(() => ({ where: vi.fn(() => ({ returning: vi.fn().mockResolvedValue([]) })) })),
+      })),
+      insert: vi.fn(),
+    };
+    mocks.transaction.mockImplementation((callback: (client: typeof tx) => unknown) =>
+      Promise.resolve(callback(tx)),
+    );
+
+    await expect(
+      saveAnalysisResultRow('user-1', 'submission-1', VALID_RESULT, 'prompt-v1', 'model-1'),
+    ).resolves.toBe(false);
+    expect(tx.insert).not.toHaveBeenCalled();
   });
 });
 

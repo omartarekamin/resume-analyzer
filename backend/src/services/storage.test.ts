@@ -31,7 +31,17 @@ vi.mock('@aws-sdk/client-s3', () => {
     return { kind: 'get', input };
   }
 
-  return { S3Client, ListObjectsV2Command, DeleteObjectsCommand, GetObjectCommand };
+  function PutObjectCommand(input: unknown) {
+    return { kind: 'put', input };
+  }
+
+  return {
+    S3Client,
+    ListObjectsV2Command,
+    DeleteObjectsCommand,
+    GetObjectCommand,
+    PutObjectCommand,
+  };
 });
 
 vi.mock('../config/env.js', () => ({
@@ -49,6 +59,7 @@ import {
   deleteUserObjects,
   ensureStorageConfigured,
   getStoredObject,
+  putStoredObject,
 } from './storage.js';
 
 const ORIGINAL_BUCKET = env.S3_BUCKET_NAME;
@@ -216,6 +227,45 @@ describe('deleteStoredObject', () => {
       status: 500,
       code: 'INTERNAL_ERROR',
       message: 'Submission deletion is not configured.',
+    });
+  });
+});
+
+describe('putStoredObject', () => {
+  it('uploads the original bytes with their content type', async () => {
+    const bytes = new Uint8Array([37, 80, 68, 70, 45]);
+    mocks.send.mockResolvedValue({});
+
+    await putStoredObject('user-1/file.pdf', bytes, 'application/pdf');
+
+    expect(mocks.send).toHaveBeenCalledWith({
+      kind: 'put',
+      input: {
+        Bucket: 'resumes',
+        Key: 'user-1/file.pdf',
+        Body: bytes,
+        ContentType: 'application/pdf',
+      },
+    });
+  });
+
+  it('maps storage failures and missing configuration clearly', async () => {
+    mocks.send.mockRejectedValue(new Error('network failed'));
+    await expect(
+      putStoredObject('user-1/file.pdf', new Uint8Array([1]), 'application/pdf'),
+    ).rejects.toMatchObject({
+      status: 500,
+      code: 'INTERNAL_ERROR',
+      message: 'Could not store the resume. Try again.',
+    });
+
+    env.S3_BUCKET_NAME = undefined;
+    await expect(
+      putStoredObject('user-1/file.pdf', new Uint8Array([1]), 'application/pdf'),
+    ).rejects.toMatchObject({
+      status: 500,
+      code: 'INTERNAL_ERROR',
+      message: 'Resume upload is not configured.',
     });
   });
 });

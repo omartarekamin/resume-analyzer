@@ -92,7 +92,7 @@ export function DeleteSubmissionDialog({
               <div className="flex flex-col gap-1.5">
                 <DialogTitle>Delete submission</DialogTitle>
                 <DialogDescription>
-                  This permanently removes the resume file and the analysis result for {companyName}
+                  This permanently removes the resume file and any analysis result for {companyName}
                   . This action cannot be undone.
                 </DialogDescription>
               </div>

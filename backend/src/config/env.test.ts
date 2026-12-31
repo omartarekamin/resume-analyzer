@@ -6,6 +6,8 @@ const ENV_KEYS = [
   'FRONTEND_ORIGIN',
   'DATABASE_URL',
   'NEON_AUTH_BASE_URL',
+  'AI_PROVIDER',
+  'DEEPSEEK_API_KEY',
 ] as const;
 
 const originalEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
@@ -46,6 +48,7 @@ describe('env', () => {
       FRONTEND_ORIGIN: 'http://localhost:3000',
       DATABASE_URL: 'postgresql://user:pass@localhost:5432/test',
       NEON_AUTH_BASE_URL: 'https://auth.example.com',
+      AI_PROVIDER: 'deepseek',
     });
   });
 
@@ -53,11 +56,27 @@ describe('env', () => {
     setRequiredEnv();
     process.env.NODE_ENV = 'production';
     process.env.PORT = '5000';
+    process.env.DEEPSEEK_API_KEY = 'test-key';
 
     const { env } = await import('./env.js');
 
     expect(env.NODE_ENV).toBe('production');
     expect(env.PORT).toBe(5000);
+    expect(env.DEEPSEEK_API_KEY).toBe('test-key');
+  });
+
+  it('rejects the fake AI provider in production and invalid providers', async () => {
+    setRequiredEnv();
+    process.env.NODE_ENV = 'production';
+    process.env.AI_PROVIDER = 'fake';
+
+    await expect(import('./env.js')).rejects.toThrow();
+
+    vi.resetModules();
+    delete process.env.NODE_ENV;
+    process.env.AI_PROVIDER = 'unknown';
+
+    await expect(import('./env.js')).rejects.toThrow();
   });
 
   it('rejects invalid environment values', async () => {

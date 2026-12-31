@@ -287,6 +287,9 @@ describe('NewAnalysisView', () => {
       expect(mocks.push).toHaveBeenCalledWith('/submissions/submission-1');
     });
     expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(screen.queryByText('Analyzing your resume')).toBeNull();
+    expect(screen.getByLabelText('Company Name')).toHaveProperty('value', '');
+    expect(screen.queryByText('jordan-lee-resume.pdf')).toBeNull();
   });
 
   it('redirects to login when analysis returns unauthorized', async () => {

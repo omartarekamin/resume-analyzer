@@ -10,6 +10,7 @@ import {
 import type { SubmissionDetail, SubmissionStatus } from '@/lib/schemas';
 import { formatSubmissionDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { DeleteSubmissionDialog } from './delete-submission-dialog';
 
 const STATUS_META: Record<
   SubmissionStatus,
@@ -66,10 +67,18 @@ export function SubmissionStateView({ submission }: { submission: SubmissionDeta
             </time>
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground">
-          <Icon className="size-3.5" aria-hidden="true" />
-          {meta.label}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground">
+            <Icon className="size-3.5" aria-hidden="true" />
+            {meta.label}
+          </span>
+          {submission.status === 'failed' ? (
+            <DeleteSubmissionDialog
+              submissionId={submission.id}
+              companyName={submission.companyName}
+            />
+          ) : null}
+        </div>
       </div>
 
       <div className="mt-6 flex flex-col items-start gap-4 rounded-3xl bg-secondary/55 p-5 sm:flex-row sm:items-center sm:p-6">

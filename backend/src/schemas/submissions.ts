@@ -13,3 +13,11 @@ export const submissionIdParamsSchema = z.object({
 });
 
 export type SubmissionIdParams = z.infer<typeof submissionIdParamsSchema>;
+
+export const createSubmissionFieldsSchema = z.object({
+  companyName: z.string().trim().min(1).max(120),
+  jobTitle: z.string().trim().min(1).max(120),
+  jobDescription: z.string().trim().min(20).max(20_000),
+});
+
+export type CreateSubmissionFields = z.infer<typeof createSubmissionFieldsSchema>;

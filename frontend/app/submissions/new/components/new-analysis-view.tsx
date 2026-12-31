@@ -15,6 +15,11 @@ import { redirectToLogin } from '@/lib/auth/navigation';
 import { getAccessToken } from '@/lib/auth/token';
 
 const FALLBACK_ERROR_MESSAGE = 'Could not start the analysis. Try again.';
+const EMPTY_VALUES: NewAnalysisValues = {
+  companyName: '',
+  jobTitle: '',
+  jobDescription: '',
+};
 
 type SubmitPhase = 'idle' | 'creating' | 'analyzing';
 
@@ -52,11 +57,7 @@ function AnalyzingPanel() {
 
 export function NewAnalysisView() {
   const router = useRouter();
-  const [values, setValues] = useState<NewAnalysisValues>({
-    companyName: '',
-    jobTitle: '',
-    jobDescription: '',
-  });
+  const [values, setValues] = useState<NewAnalysisValues>(EMPTY_VALUES);
   const [resume, setResume] = useState<File | null>(null);
   const [fieldErrors, setFieldErrors] = useState<NewAnalysisFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -84,6 +85,14 @@ export function NewAnalysisView() {
     setFieldErrors((current) => ({ ...current, resume: message }));
   }
 
+  function resetForm() {
+    setValues(EMPTY_VALUES);
+    setResume(null);
+    setFieldErrors({});
+    setFormError(null);
+    setPhase('idle');
+  }
+
   async function startAnalysis(submissionId: string, token: string) {
     try {
       await analyzeSubmission(submissionId, token);
@@ -93,6 +102,9 @@ export function NewAnalysisView() {
         return;
       }
     }
+    // Next.js keeps page state mounted when navigating away, so reset here
+    // instead of leaving the analyzing panel behind as stale state.
+    resetForm();
     router.push(`/submissions/${submissionId}`);
     router.refresh();
   }

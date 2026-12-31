@@ -2,6 +2,7 @@ import {
   DeleteObjectsCommand,
   GetObjectCommand,
   ListObjectsV2Command,
+  PutObjectCommand,
   S3Client,
   type DeleteObjectsCommandOutput,
 } from '@aws-sdk/client-s3';
@@ -14,6 +15,8 @@ const ACCOUNT_DELETE_ERROR = 'Could not delete your account. Try again.';
 const SUBMISSION_DELETE_CONFIG_ERROR = 'Submission deletion is not configured.';
 const SUBMISSION_DELETE_ERROR = 'Could not delete the submission. Try again.';
 const RESUME_FILE_ERROR = 'Could not load the resume file. Try again.';
+const RESUME_UPLOAD_ERROR = 'Could not store the resume. Try again.';
+const RESUME_UPLOAD_CONFIG_ERROR = 'Resume upload is not configured.';
 
 interface StorageConfig {
   client: S3Client;
@@ -97,6 +100,30 @@ async function deleteKeys(client: S3Client, bucket: string, keys: string[]): Pro
     if ((result.Errors?.length ?? 0) > 0) {
       throw new AppError(500, 'INTERNAL_ERROR', ACCOUNT_DELETE_ERROR);
     }
+  }
+}
+
+export async function putStoredObject(
+  fileKey: string,
+  bytes: Uint8Array,
+  contentType: string,
+): Promise<void> {
+  const { client, bucket } = readStorageConfig(RESUME_UPLOAD_CONFIG_ERROR);
+
+  try {
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: fileKey,
+        Body: bytes,
+        ContentType: contentType,
+      }),
+    );
+  } catch (error) {
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError(500, 'INTERNAL_ERROR', RESUME_UPLOAD_ERROR);
   }
 }
 

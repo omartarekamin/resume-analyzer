@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from './app.js';
+import { analyzeDailyRateLimit, analyzeHourlyRateLimit } from './middleware/rate-limit.js';
 
 const mocks = vi.hoisted(() => {
   process.env.FRONTEND_ORIGIN = 'http://localhost:3000';
@@ -15,6 +16,8 @@ const mocks = vi.hoisted(() => {
     deleteSubmissionForUser: vi.fn(),
     getSubmissionFileForUser: vi.fn(),
     deleteAccountForUser: vi.fn(),
+    createSubmissionForUser: vi.fn(),
+    analyzeSubmissionForUser: vi.fn(),
   };
 });
 
@@ -28,6 +31,8 @@ vi.mock('./services/submissions.js', () => ({
   getSubmissionForUser: mocks.getSubmissionForUser,
   deleteSubmissionForUser: mocks.deleteSubmissionForUser,
   getSubmissionFileForUser: mocks.getSubmissionFileForUser,
+  createSubmissionForUser: mocks.createSubmissionForUser,
+  analyzeSubmissionForUser: mocks.analyzeSubmissionForUser,
 }));
 
 vi.mock('./services/account.js', () => ({
@@ -62,9 +67,16 @@ describe('API routes', () => {
     });
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    await analyzeHourlyRateLimit.resetKey('analysis:user-1');
+    await analyzeDailyRateLimit.resetKey('analysis:user-1');
     mocks.jwtVerify.mockResolvedValue({ payload: { sub: 'user-1' } });
+    mocks.createSubmissionForUser.mockResolvedValue({ id: 'submission-1', status: 'pending' });
+    mocks.analyzeSubmissionForUser.mockResolvedValue({
+      id: '00000000-0000-4000-8000-000000000001',
+      status: 'complete',
+    });
     mocks.listSubmissionsForUser.mockResolvedValue({
       items: [],
       pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
@@ -148,6 +160,118 @@ describe('API routes', () => {
     await expect(response.json()).resolves.toEqual({
       error: { code: 'VALIDATION_ERROR', message: 'The request is invalid.' },
     });
+  });
+
+  it('creates a submission from multipart form data', async () => {
+    const form = new FormData();
+    form.set('companyName', 'Northwind Labs');
+    form.set('jobTitle', 'Senior Frontend Engineer');
+    form.set('jobDescription', 'A detailed job description for the role.');
+    form.set('resume', new File(['%PDF-1.7'], 'resume.pdf', { type: 'application/pdf' }));
+
+    const response = await fetch(`${baseUrl}/api/v1/submissions`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer valid-token' },
+      body: form,
+    });
+
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toEqual({
+      data: { id: 'submission-1', status: 'pending' },
+    });
+    const createCall = mocks.createSubmissionForUser.mock.calls[0] as [
+      string,
+      {
+        companyName: string;
+        jobTitle: string;
+        jobDescription: string;
+        resume: { bytes: unknown; fileName: string; mimeType: string };
+      },
+    ];
+    expect(createCall[0]).toBe('user-1');
+    expect(createCall[1]).toMatchObject({
+      companyName: 'Northwind Labs',
+      jobTitle: 'Senior Frontend Engineer',
+      jobDescription: 'A detailed job description for the role.',
+      resume: {
+        fileName: 'resume.pdf',
+        mimeType: 'application/pdf',
+      },
+    });
+    expect(createCall[1].resume.bytes).toBeInstanceOf(Uint8Array);
+  });
+
+  it('validates create submissions and maps size and upload errors', async () => {
+    const form = new FormData();
+    form.set('companyName', 'Northwind Labs');
+    form.set('jobTitle', 'Senior Frontend Engineer');
+    form.set('jobDescription', 'A detailed job description for the role.');
+    form.set('resume', new File(['%PDF-1.7'], 'resume.pdf', { type: 'application/pdf' }));
+
+    const missingResume = new FormData();
+    for (const [key, value] of form.entries()) {
+      if (key !== 'resume') {
+        missingResume.set(key, value);
+      }
+    }
+    const missingResponse = await fetch(`${baseUrl}/api/v1/submissions`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer valid-token' },
+      body: missingResume,
+    });
+    expect(missingResponse.status).toBe(400);
+    await expect(missingResponse.json()).resolves.toMatchObject({
+      error: { code: 'VALIDATION_ERROR' },
+    });
+
+    const plainResponse = await fetch(`${baseUrl}/api/v1/submissions`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer valid-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ companyName: 'Northwind Labs' }),
+    });
+    expect(plainResponse.status).toBe(400);
+    expect(mocks.createSubmissionForUser).not.toHaveBeenCalled();
+  });
+
+  it('analyzes an owned submission and enforces the hourly rate limit', async () => {
+    const submissionId = '00000000-0000-4000-8000-000000000001';
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const response = await fetch(`${baseUrl}/api/v1/submissions/${submissionId}/analyze`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer valid-token' },
+      });
+      expect(response.status).toBe(200);
+    }
+
+    const limited = await fetch(`${baseUrl}/api/v1/submissions/${submissionId}/analyze`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer valid-token' },
+    });
+    expect(limited.status).toBe(429);
+    await expect(limited.json()).resolves.toEqual({
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'You can run 5 analyses per hour. Try again later.',
+      },
+    });
+    expect(mocks.analyzeSubmissionForUser).toHaveBeenCalledTimes(5);
+    expect(mocks.analyzeSubmissionForUser).toHaveBeenCalledWith('user-1', submissionId);
+  });
+
+  it('requires authentication to create or analyze submissions', async () => {
+    const createResponse = await fetch(`${baseUrl}/api/v1/submissions`, { method: 'POST' });
+    expect(createResponse.status).toBe(401);
+
+    const analyzeResponse = await fetch(
+      `${baseUrl}/api/v1/submissions/00000000-0000-4000-8000-000000000001/analyze`,
+      { method: 'POST' },
+    );
+    expect(analyzeResponse.status).toBe(401);
+    expect(mocks.createSubmissionForUser).not.toHaveBeenCalled();
+    expect(mocks.analyzeSubmissionForUser).not.toHaveBeenCalled();
   });
 
   it('returns an owned submission detail and deletes it', async () => {

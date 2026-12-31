@@ -1,7 +1,13 @@
 import type { Request, Response } from 'express';
 import { AppError } from '../lib/app-error.js';
-import { listSubmissionsQuerySchema, submissionIdParamsSchema } from '../schemas/submissions.js';
 import {
+  createSubmissionFieldsSchema,
+  listSubmissionsQuerySchema,
+  submissionIdParamsSchema,
+} from '../schemas/submissions.js';
+import {
+  analyzeSubmissionForUser,
+  createSubmissionForUser,
   deleteSubmissionForUser,
   getSubmissionFileForUser,
   getSubmissionForUser,
@@ -26,6 +32,32 @@ export async function listSubmissions(req: Request, res: Response): Promise<void
   const userId = requireUserId(res);
 
   const data = await listSubmissionsForUser(userId, query);
+  res.json({ data });
+}
+
+export async function createSubmission(req: Request, res: Response): Promise<void> {
+  const userId = requireUserId(res);
+  const fields = createSubmissionFieldsSchema.parse(req.body);
+  if (!req.file) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Choose a PDF or .docx resume.');
+  }
+
+  const data = await createSubmissionForUser(userId, {
+    ...fields,
+    resume: {
+      bytes: req.file.buffer,
+      fileName: req.file.originalname,
+      mimeType: req.file.mimetype,
+    },
+  });
+  res.status(201).json({ data });
+}
+
+export async function analyzeSubmission(req: Request, res: Response): Promise<void> {
+  const params = submissionIdParamsSchema.parse(req.params);
+  const userId = requireUserId(res);
+
+  const data = await analyzeSubmissionForUser(userId, params.id);
   res.json({ data });
 }
 

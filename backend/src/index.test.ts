@@ -6,10 +6,14 @@ const mocks = vi.hoisted(() => ({
     return { port };
   }),
   logInfo: vi.fn(),
+  recoverInterruptedAnalyses: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('./app.js', () => ({ app: { listen: mocks.listen } }));
 vi.mock('./lib/logger.js', () => ({ logInfo: mocks.logInfo }));
+vi.mock('./services/submissions.js', () => ({
+  recoverInterruptedAnalyses: mocks.recoverInterruptedAnalyses,
+}));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -28,6 +32,7 @@ describe('backend entrypoint', () => {
     await import('./index.js');
     const { env } = await import('./config/env.js');
 
+    expect(mocks.recoverInterruptedAnalyses).toHaveBeenCalledOnce();
     expect(mocks.listen).toHaveBeenCalledWith(env.PORT, expect.any(Function));
     expect(mocks.logInfo).toHaveBeenCalledWith('backend listening', { port: env.PORT });
   });
