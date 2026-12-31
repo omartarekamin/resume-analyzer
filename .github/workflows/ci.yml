@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Quick checks and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+            backend/package-lock.json
+
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          checksums="gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          base_url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl -sSfLO "${base_url}/${archive}"
+          curl -sSfLO "${base_url}/${checksums}"
+          grep "${archive}" "${checksums}" | sha256sum -c -
+          sudo tar -xzf "${archive}" -C /usr/local/bin gitleaks
+          gitleaks version
+
+      - name: Install dependencies
+        run: |
+          npm ci --ignore-scripts
+          npm --prefix frontend ci
+          npm --prefix backend ci
+
+      - name: Run quick checks
+        run: npm run check:quick
+
+      - name: Build backend
+        run: npm --prefix backend run build
+
+      - name: Build frontend
+        run: |
+          export NEON_AUTH_COOKIE_SECRET="$(openssl rand -hex 32)"
+          npm --prefix frontend run build
+        env:
+          NEON_AUTH_BASE_URL: https://auth.example.com
+          NEXT_PUBLIC_API_URL: http://localhost:4000
