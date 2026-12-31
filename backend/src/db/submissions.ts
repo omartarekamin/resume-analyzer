@@ -1,6 +1,6 @@
 import { and, count, desc, eq, ilike, or, type SQL } from 'drizzle-orm';
 import { db } from './client.js';
-import { analysisResults, submissions, type SubmissionStatus } from './schema.js';
+import { analysisResults, submissions, type FailureCode, type SubmissionStatus } from './schema.js';
 
 export interface ListSubmissionRowsParams {
   userId: string;
@@ -32,6 +32,22 @@ export interface SubmissionFileRow {
   fileKey: string;
   fileName: string;
   mimeType: string;
+}
+
+export interface SubmissionDetailRow {
+  id: string;
+  companyName: string;
+  jobTitle: string;
+  jobDescription: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+  status: SubmissionStatus;
+  failureCode: FailureCode | null;
+  analyzingStartedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  result: unknown;
 }
 
 function buildWhere(userId: string, searchPattern: string | null): SQL | undefined {
@@ -100,4 +116,41 @@ export async function getSubmissionFileRow(
     .limit(1);
 
   return rows[0] ?? null;
+}
+
+export async function getSubmissionDetailRow(
+  userId: string,
+  submissionId: string,
+): Promise<SubmissionDetailRow | null> {
+  const rows = await db
+    .select({
+      id: submissions.id,
+      companyName: submissions.companyName,
+      jobTitle: submissions.jobTitle,
+      jobDescription: submissions.jobDescription,
+      fileName: submissions.fileName,
+      fileSize: submissions.fileSize,
+      mimeType: submissions.mimeType,
+      status: submissions.status,
+      failureCode: submissions.failureCode,
+      analyzingStartedAt: submissions.analyzingStartedAt,
+      createdAt: submissions.createdAt,
+      updatedAt: submissions.updatedAt,
+      result: analysisResults.result,
+    })
+    .from(submissions)
+    .leftJoin(analysisResults, eq(analysisResults.submissionId, submissions.id))
+    .where(and(eq(submissions.id, submissionId), eq(submissions.userId, userId)))
+    .limit(1);
+
+  return rows[0] ?? null;
+}
+
+export async function deleteSubmissionRow(userId: string, submissionId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.delete(analysisResults).where(eq(analysisResults.submissionId, submissionId));
+    await tx
+      .delete(submissions)
+      .where(and(eq(submissions.id, submissionId), eq(submissions.userId, userId)));
+  });
 }

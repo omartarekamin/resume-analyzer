@@ -3,15 +3,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   listSubmissionsForUser: vi.fn(),
+  getSubmissionForUser: vi.fn(),
+  deleteSubmissionForUser: vi.fn(),
   getSubmissionFileForUser: vi.fn(),
 }));
 
 vi.mock('../services/submissions.js', () => ({
   listSubmissionsForUser: mocks.listSubmissionsForUser,
+  getSubmissionForUser: mocks.getSubmissionForUser,
+  deleteSubmissionForUser: mocks.deleteSubmissionForUser,
   getSubmissionFileForUser: mocks.getSubmissionFileForUser,
 }));
 
-import { getSubmissionFile, listSubmissions } from './submissions.js';
+import {
+  deleteSubmission,
+  getSubmission,
+  getSubmissionFile,
+  listSubmissions,
+} from './submissions.js';
 
 function createResponse(locals: Record<string, unknown> = { userId: 'user-1' }) {
   const json = vi.fn();
@@ -64,6 +73,52 @@ describe('listSubmissions controller', () => {
     const req = { query: { page: '0' } } as unknown as Request;
 
     await expect(listSubmissions(req, res)).rejects.toMatchObject({ name: 'ZodError' });
+  });
+});
+
+describe('getSubmission and deleteSubmission controllers', () => {
+  const SUBMISSION_ID = '00000000-0000-4000-8000-000000000001';
+
+  it('returns the owned submission detail for the authenticated user', async () => {
+    const detail = { id: SUBMISSION_ID, companyName: 'Northwind Labs' };
+    mocks.getSubmissionForUser.mockResolvedValue(detail);
+    const { res, json } = createResponse();
+    const req = { params: { id: SUBMISSION_ID } } as unknown as Request;
+
+    await getSubmission(req, res);
+
+    expect(mocks.getSubmissionForUser).toHaveBeenCalledWith('user-1', SUBMISSION_ID);
+    expect(json).toHaveBeenCalledWith({ data: detail });
+  });
+
+  it('deletes the owned submission and returns its id', async () => {
+    mocks.deleteSubmissionForUser.mockResolvedValue(undefined);
+    const { res, json } = createResponse();
+    const req = { params: { id: SUBMISSION_ID } } as unknown as Request;
+
+    await deleteSubmission(req, res);
+
+    expect(mocks.deleteSubmissionForUser).toHaveBeenCalledWith('user-1', SUBMISSION_ID);
+    expect(json).toHaveBeenCalledWith({ data: { id: SUBMISSION_ID } });
+  });
+
+  it('rejects invalid ids, missing users and missing submissions', async () => {
+    const invalidReq = { params: { id: 'not-a-uuid' } } as unknown as Request;
+    await expect(getSubmission(invalidReq, createResponse().res)).rejects.toMatchObject({
+      name: 'ZodError',
+    });
+
+    const req = { params: { id: SUBMISSION_ID } } as unknown as Request;
+    await expect(getSubmission(req, createResponse({}).res)).rejects.toMatchObject({
+      status: 401,
+      code: 'UNAUTHORIZED',
+    });
+
+    mocks.deleteSubmissionForUser.mockRejectedValue({ status: 404, code: 'NOT_FOUND' });
+    await expect(deleteSubmission(req, createResponse().res)).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+    });
   });
 });
 

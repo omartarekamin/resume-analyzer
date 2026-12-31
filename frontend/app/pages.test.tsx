@@ -83,12 +83,26 @@ describe('pages', () => {
     expect(html).toContain('Loading account');
   });
 
+  it('renders the submission review page with a loading fallback', async () => {
+    const { default: SubmissionPage, metadata } = await import('./submissions/[id]/page');
+    const html = renderToStaticMarkup(
+      <SubmissionPage
+        params={Promise.resolve({ id: 'submission-1' })}
+        searchParams={Promise.resolve({})}
+      />,
+    );
+
+    expect(metadata.title).toBe('Resume review | Resume Analyzer');
+    expect(html).toContain('Loading review');
+  });
+
   it('provides loading.tsx and error.tsx for every page', async () => {
     const reset = vi.fn();
     const loadingPages = [
       { module: await import('./loading'), text: 'Loading' },
       { module: await import('./dashboard/loading'), text: 'Loading submissions' },
       { module: await import('./account/loading'), text: 'Loading account' },
+      { module: await import('./submissions/[id]/loading'), text: 'Loading review' },
       { module: await import('./login/loading'), text: 'Loading' },
       { module: await import('./sign-up/loading'), text: 'Loading' },
     ];
@@ -101,6 +115,7 @@ describe('pages', () => {
       { module: await import('./error'), text: 'Something went wrong' },
       { module: await import('./dashboard/error'), text: 'Could not load your dashboard' },
       { module: await import('./account/error'), text: 'Could not load your account' },
+      { module: await import('./submissions/[id]/error'), text: 'Could not load this review' },
       { module: await import('./login/error'), text: 'login page' },
       { module: await import('./sign-up/error'), text: 'sign-up page' },
     ];

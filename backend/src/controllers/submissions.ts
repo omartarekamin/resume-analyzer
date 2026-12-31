@@ -1,7 +1,12 @@
 import type { Request, Response } from 'express';
 import { AppError } from '../lib/app-error.js';
 import { listSubmissionsQuerySchema, submissionIdParamsSchema } from '../schemas/submissions.js';
-import { getSubmissionFileForUser, listSubmissionsForUser } from '../services/submissions.js';
+import {
+  deleteSubmissionForUser,
+  getSubmissionFileForUser,
+  getSubmissionForUser,
+  listSubmissionsForUser,
+} from '../services/submissions.js';
 
 function requireUserId(res: Response): string {
   const userId: unknown = res.locals.userId;
@@ -22,6 +27,22 @@ export async function listSubmissions(req: Request, res: Response): Promise<void
 
   const data = await listSubmissionsForUser(userId, query);
   res.json({ data });
+}
+
+export async function getSubmission(req: Request, res: Response): Promise<void> {
+  const params = submissionIdParamsSchema.parse(req.params);
+  const userId = requireUserId(res);
+
+  const data = await getSubmissionForUser(userId, params.id);
+  res.json({ data });
+}
+
+export async function deleteSubmission(req: Request, res: Response): Promise<void> {
+  const params = submissionIdParamsSchema.parse(req.params);
+  const userId = requireUserId(res);
+
+  await deleteSubmissionForUser(userId, params.id);
+  res.json({ data: { id: params.id } });
 }
 
 export async function getSubmissionFile(req: Request, res: Response): Promise<void> {

@@ -11,6 +11,8 @@ import { AppError } from '../lib/app-error.js';
 const DELETE_BATCH_SIZE = 1000;
 const ACCOUNT_DELETE_CONFIG_ERROR = 'Account deletion is not configured.';
 const ACCOUNT_DELETE_ERROR = 'Could not delete your account. Try again.';
+const SUBMISSION_DELETE_CONFIG_ERROR = 'Submission deletion is not configured.';
+const SUBMISSION_DELETE_ERROR = 'Could not delete the submission. Try again.';
 const RESUME_FILE_ERROR = 'Could not load the resume file. Try again.';
 
 interface StorageConfig {
@@ -112,6 +114,27 @@ export async function getStoredObject(fileKey: string): Promise<Uint8Array> {
       throw error;
     }
     throw new AppError(500, 'INTERNAL_ERROR', RESUME_FILE_ERROR);
+  }
+}
+
+export async function deleteStoredObject(fileKey: string): Promise<void> {
+  const { client, bucket } = readStorageConfig(SUBMISSION_DELETE_CONFIG_ERROR);
+
+  try {
+    const existing = await listKeys(client, bucket, fileKey);
+    if (existing.includes(fileKey)) {
+      await deleteKeys(client, bucket, [fileKey]);
+    }
+
+    const remaining = await listKeys(client, bucket, fileKey);
+    if (remaining.includes(fileKey)) {
+      throw new AppError(500, 'INTERNAL_ERROR', SUBMISSION_DELETE_ERROR);
+    }
+  } catch (error) {
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError(500, 'INTERNAL_ERROR', SUBMISSION_DELETE_ERROR);
   }
 }
 

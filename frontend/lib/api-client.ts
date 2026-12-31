@@ -2,8 +2,12 @@ import { z } from 'zod';
 import { API_ENDPOINTS } from '@/lib/api-endpoints';
 import {
   deleteAccountResponseSchema,
+  deleteSubmissionResponseSchema,
+  submissionDetailResponseSchema,
   submissionsListResponseSchema,
   type DeleteAccountResponse,
+  type DeleteSubmissionResponse,
+  type SubmissionDetailResponse,
   type SubmissionsListResponse,
 } from '@/lib/schemas';
 
@@ -126,6 +130,14 @@ export function listSubmissions({
     submissionsListResponseSchema,
     token,
   );
+}
+
+export function getSubmission(id: string, token: string): Promise<SubmissionDetailResponse> {
+  return apiGet(API_ENDPOINTS.submission(id), submissionDetailResponseSchema, token);
+}
+
+export function deleteSubmission(id: string, token: string): Promise<DeleteSubmissionResponse> {
+  return apiDelete(API_ENDPOINTS.submission(id), deleteSubmissionResponseSchema, token);
 }
 
 export function deleteAccount(token: string): Promise<DeleteAccountResponse> {

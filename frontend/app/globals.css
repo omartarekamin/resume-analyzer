@@ -190,6 +190,21 @@
     box-shadow: none;
   }
 
+  .docx-preview-full .docx-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding: 0;
+    background: transparent;
+  }
+
+  .docx-preview-full .docx-wrapper > section.docx {
+    margin: 0;
+    background: var(--card);
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--color-midnight) 10%, transparent);
+  }
+
   .aurora-page {
     background-color: var(--background);
     background-image:

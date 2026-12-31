@@ -2,13 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   select: vi.fn(),
+  transaction: vi.fn(),
 }));
 
 vi.mock('./client.js', () => ({
-  db: { select: mocks.select },
+  db: { select: mocks.select, transaction: mocks.transaction },
 }));
 
-import { getSubmissionFileRow, listSubmissionRows } from './submissions.js';
+import {
+  deleteSubmissionRow,
+  getSubmissionDetailRow,
+  getSubmissionFileRow,
+  listSubmissionRows,
+} from './submissions.js';
 
 const ROW = {
   id: 'submission-1',
@@ -107,5 +113,60 @@ describe('getSubmissionFileRow', () => {
     setupFileDb([]);
 
     await expect(getSubmissionFileRow('user-1', 'submission-2')).resolves.toBeNull();
+  });
+});
+
+describe('getSubmissionDetailRow', () => {
+  function setupDetailDb(rows: unknown[]) {
+    const limit = vi.fn().mockResolvedValue(rows);
+    const where = vi.fn(() => ({ limit }));
+    const leftJoin = vi.fn(() => ({ where }));
+    const from = vi.fn(() => ({ leftJoin }));
+    mocks.select.mockReturnValue({ from });
+    return { from, leftJoin, where, limit };
+  }
+
+  it('queries the owned submission joined with its result', async () => {
+    const detailRow = {
+      ...ROW,
+      jobDescription: 'Full job description',
+      failureCode: null,
+      analyzingStartedAt: null,
+    };
+    const chain = setupDetailDb([detailRow]);
+
+    await expect(getSubmissionDetailRow('user-1', 'submission-1')).resolves.toEqual(detailRow);
+    expect(chain.leftJoin).toHaveBeenCalledOnce();
+    expect(chain.where).toHaveBeenCalledOnce();
+    expect(chain.limit).toHaveBeenCalledWith(1);
+  });
+
+  it('returns null when the submission is not owned by the user', async () => {
+    setupDetailDb([]);
+
+    await expect(getSubmissionDetailRow('user-1', 'submission-2')).resolves.toBeNull();
+  });
+});
+
+describe('deleteSubmissionRow', () => {
+  it('deletes the result and owned submission inside a transaction', async () => {
+    const deleteResultWhere = vi.fn().mockResolvedValue(undefined);
+    const deleteSubmissionWhere = vi.fn().mockResolvedValue(undefined);
+    const tx = {
+      delete: vi
+        .fn()
+        .mockReturnValueOnce({ where: deleteResultWhere })
+        .mockReturnValueOnce({ where: deleteSubmissionWhere }),
+    };
+    mocks.transaction.mockImplementation((callback: (client: typeof tx) => unknown) =>
+      Promise.resolve(callback(tx)),
+    );
+
+    await deleteSubmissionRow('user-1', 'submission-1');
+
+    expect(mocks.transaction).toHaveBeenCalledOnce();
+    expect(tx.delete).toHaveBeenCalledTimes(2);
+    expect(deleteResultWhere).toHaveBeenCalledOnce();
+    expect(deleteSubmissionWhere).toHaveBeenCalledOnce();
   });
 });

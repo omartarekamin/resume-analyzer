@@ -6,6 +6,8 @@ import {
   apiGet,
   ApiError,
   deleteAccount,
+  deleteSubmission,
+  getSubmission,
   getSubmissionFile,
   listSubmissions,
 } from './api-client';
@@ -175,6 +177,72 @@ describe('deleteAccount', () => {
       code: 'UNAUTHORIZED',
       message: 'Log in again.',
     });
+  });
+});
+
+const VALID_DETAIL = {
+  data: {
+    id: 'submission-1',
+    companyName: 'Northwind Labs',
+    jobTitle: 'Senior Frontend Engineer',
+    jobDescription: 'Full job description',
+    fileName: 'resume.pdf',
+    fileSize: 253952,
+    mimeType: 'application/pdf',
+    status: 'complete',
+    failureCode: null,
+    analyzingStartedAt: null,
+    createdAt: '2026-12-29T10:00:00.000Z',
+    updatedAt: '2026-12-29T10:01:00.000Z',
+    feedback: {
+      overallScore: 84,
+      ATS: { score: 88, tips: [{ type: 'good', tip: 'Clear headings.' }] },
+      toneAndStyle: { score: 81, tips: [{ type: 'good', tip: 'Direct tone.' }] },
+      content: { score: 79, tips: [{ type: 'improve', tip: 'Add measurable results.' }] },
+      structure: { score: 86, tips: [{ type: 'good', tip: 'Clear order.' }] },
+      skills: { score: 83, tips: [{ type: 'good', tip: 'Relevant tools.' }] },
+    },
+    keywords: { matched: ['React'], missing: ['Docker'] },
+    exampleRewrites: [
+      {
+        original: 'Worked on the app.',
+        improved: 'Built [feature] using [tool].',
+        note: 'Use a real result you can support.',
+      },
+    ],
+  },
+};
+
+describe('getSubmission and deleteSubmission', () => {
+  it('fetches and parses an owned submission detail', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(VALID_DETAIL));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(getSubmission('submission 1', 'jwt-token')).resolves.toEqual(VALID_DETAIL);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:4000/api/v1/submissions/submission%201',
+      {
+        headers: { Accept: 'application/json', Authorization: 'Bearer jwt-token' },
+        cache: 'no-store',
+      },
+    );
+  });
+
+  it('deletes a submission with the bearer token', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ data: { id: 'submission-1' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(deleteSubmission('submission-1', 'jwt-token')).resolves.toEqual({
+      data: { id: 'submission-1' },
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:4000/api/v1/submissions/submission-1',
+      {
+        method: 'DELETE',
+        headers: { Accept: 'application/json', Authorization: 'Bearer jwt-token' },
+        cache: 'no-store',
+      },
+    );
   });
 });
 

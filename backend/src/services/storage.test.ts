@@ -44,7 +44,12 @@ vi.mock('../config/env.js', () => ({
   },
 }));
 
-import { deleteUserObjects, ensureStorageConfigured, getStoredObject } from './storage.js';
+import {
+  deleteStoredObject,
+  deleteUserObjects,
+  ensureStorageConfigured,
+  getStoredObject,
+} from './storage.js';
 
 const ORIGINAL_BUCKET = env.S3_BUCKET_NAME;
 
@@ -150,6 +155,68 @@ describe('deleteUserObjects', () => {
     env.S3_BUCKET_NAME = undefined;
 
     expect(() => ensureStorageConfigured()).toThrow('Account deletion is not configured.');
+  });
+});
+
+describe('deleteStoredObject', () => {
+  it('deletes the stored object and verifies it is gone', async () => {
+    mocks.send
+      .mockResolvedValueOnce({ Contents: [{ Key: 'user-1/file.pdf' }], IsTruncated: false })
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ Contents: [], IsTruncated: false });
+
+    await deleteStoredObject('user-1/file.pdf');
+
+    expect(mocks.send.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'list',
+      input: { Bucket: 'resumes', Prefix: 'user-1/file.pdf' },
+    });
+    expect(mocks.send.mock.calls[1]?.[0]).toEqual({
+      kind: 'delete',
+      input: {
+        Bucket: 'resumes',
+        Delete: { Objects: [{ Key: 'user-1/file.pdf' }], Quiet: true },
+      },
+    });
+  });
+
+  it('does not issue a delete request when the object is already gone', async () => {
+    mocks.send
+      .mockResolvedValueOnce({ Contents: [], IsTruncated: false })
+      .mockResolvedValueOnce({ Contents: [], IsTruncated: false });
+
+    await deleteStoredObject('user-1/file.pdf');
+
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+    expect(mocks.send).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'delete' }));
+  });
+
+  it('fails when the object remains, storage errors or config is missing', async () => {
+    mocks.send
+      .mockResolvedValueOnce({ Contents: [{ Key: 'user-1/file.pdf' }], IsTruncated: false })
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ Contents: [{ Key: 'user-1/file.pdf' }], IsTruncated: false });
+
+    await expect(deleteStoredObject('user-1/file.pdf')).rejects.toMatchObject({
+      status: 500,
+      code: 'INTERNAL_ERROR',
+      message: 'Could not delete the submission. Try again.',
+    });
+
+    mocks.send.mockReset();
+    mocks.send.mockRejectedValue(new Error('network failed'));
+    await expect(deleteStoredObject('user-1/file.pdf')).rejects.toMatchObject({
+      status: 500,
+      code: 'INTERNAL_ERROR',
+      message: 'Could not delete the submission. Try again.',
+    });
+
+    env.S3_BUCKET_NAME = undefined;
+    await expect(deleteStoredObject('user-1/file.pdf')).rejects.toMatchObject({
+      status: 500,
+      code: 'INTERNAL_ERROR',
+      message: 'Submission deletion is not configured.',
+    });
   });
 });
 

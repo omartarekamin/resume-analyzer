@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => {
     createRemoteJWKSet: vi.fn(() => 'jwks'),
     jwtVerify: vi.fn(),
     listSubmissionsForUser: vi.fn(),
+    getSubmissionForUser: vi.fn(),
+    deleteSubmissionForUser: vi.fn(),
     getSubmissionFileForUser: vi.fn(),
     deleteAccountForUser: vi.fn(),
   };
@@ -23,6 +25,8 @@ vi.mock('jose', () => ({
 
 vi.mock('./services/submissions.js', () => ({
   listSubmissionsForUser: mocks.listSubmissionsForUser,
+  getSubmissionForUser: mocks.getSubmissionForUser,
+  deleteSubmissionForUser: mocks.deleteSubmissionForUser,
   getSubmissionFileForUser: mocks.getSubmissionFileForUser,
 }));
 
@@ -65,6 +69,24 @@ describe('API routes', () => {
       items: [],
       pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
     });
+    mocks.getSubmissionForUser.mockResolvedValue({
+      id: '00000000-0000-4000-8000-000000000001',
+      companyName: 'Northwind Labs',
+      jobTitle: 'Senior Frontend Engineer',
+      jobDescription: 'Full job description',
+      fileName: 'jordan-lee-resume.pdf',
+      fileSize: 253952,
+      mimeType: 'application/pdf',
+      status: 'pending',
+      failureCode: null,
+      analyzingStartedAt: null,
+      createdAt: '2026-12-29T10:00:00.000Z',
+      updatedAt: '2026-12-29T10:01:00.000Z',
+      feedback: null,
+      keywords: null,
+      exampleRewrites: null,
+    });
+    mocks.deleteSubmissionForUser.mockResolvedValue(undefined);
     mocks.getSubmissionFileForUser.mockResolvedValue({
       bytes: new TextEncoder().encode('%PDF-1.4'),
       fileName: 'jordan-lee-resume.pdf',
@@ -126,6 +148,42 @@ describe('API routes', () => {
     await expect(response.json()).resolves.toEqual({
       error: { code: 'VALIDATION_ERROR', message: 'The request is invalid.' },
     });
+  });
+
+  it('returns an owned submission detail and deletes it', async () => {
+    const submissionId = '00000000-0000-4000-8000-000000000001';
+    const detailResponse = await fetch(`${baseUrl}/api/v1/submissions/${submissionId}`, {
+      headers: { Authorization: 'Bearer valid-token' },
+    });
+
+    expect(detailResponse.status).toBe(200);
+    await expect(detailResponse.json()).resolves.toMatchObject({
+      data: { id: submissionId, companyName: 'Northwind Labs' },
+    });
+    expect(mocks.getSubmissionForUser).toHaveBeenCalledWith('user-1', submissionId);
+
+    const deleteResponse = await fetch(`${baseUrl}/api/v1/submissions/${submissionId}`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer valid-token' },
+    });
+    expect(deleteResponse.status).toBe(200);
+    await expect(deleteResponse.json()).resolves.toEqual({ data: { id: submissionId } });
+    expect(mocks.deleteSubmissionForUser).toHaveBeenCalledWith('user-1', submissionId);
+  });
+
+  it('requires authentication and a valid id for submission detail and delete', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/submissions/not-a-uuid`, {
+      headers: { Authorization: 'Bearer valid-token' },
+    });
+    expect(response.status).toBe(400);
+    expect(mocks.getSubmissionForUser).not.toHaveBeenCalled();
+
+    const unauthenticated = await fetch(
+      `${baseUrl}/api/v1/submissions/00000000-0000-4000-8000-000000000001`,
+      { method: 'DELETE' },
+    );
+    expect(unauthenticated.status).toBe(401);
+    expect(mocks.deleteSubmissionForUser).not.toHaveBeenCalled();
   });
 
   it('streams an owned resume file with inline preview headers', async () => {

@@ -3,39 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileTextIcon } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
+import { sanitizeRenderedDocx } from '@/lib/docx-preview';
 import type { SubmissionListItem } from '@/lib/schemas';
 import { cn } from '@/lib/utils';
-import { useSubmissionPreview } from '../hooks/use-submission-preview';
-
-function sanitizeRenderedDocx(container: HTMLElement): void {
-  for (const element of container.querySelectorAll('script, iframe, object, embed')) {
-    element.remove();
-  }
-
-  for (const element of container.querySelectorAll('*')) {
-    for (const attribute of Array.from(element.attributes)) {
-      const name = attribute.name.toLowerCase();
-      if (name.startsWith('on') || name === 'srcdoc') {
-        element.removeAttribute(attribute.name);
-      }
-    }
-    if (element instanceof HTMLAnchorElement) {
-      const href = element.getAttribute('href');
-      if (href !== null && !isSafeLink(href)) {
-        element.removeAttribute('href');
-      }
-    }
-  }
-}
-
-function isSafeLink(href: string): boolean {
-  try {
-    const url = new URL(href, window.location.origin);
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
+import { useSubmissionPreview } from '@/hooks/use-submission-preview';
 
 function PreviewPlaceholder({ toneClassName }: { toneClassName: string }) {
   return (
