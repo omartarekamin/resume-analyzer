@@ -65,10 +65,11 @@ async function readApiError(response: Response): Promise<ApiError> {
 }
 
 async function apiRequest<T>(
-  method: 'GET' | 'DELETE',
+  method: 'GET' | 'POST' | 'DELETE',
   path: string,
   schema: z.ZodType<T>,
   token: string,
+  body?: BodyInit,
 ): Promise<T> {
   const init: RequestInit = {
     headers: {
@@ -79,6 +80,9 @@ async function apiRequest<T>(
   };
   if (method !== 'GET') {
     init.method = method;
+  }
+  if (body !== undefined) {
+    init.body = body;
   }
   const response = await fetch(`${getApiBaseUrl()}${path}`, init);
 
@@ -100,6 +104,42 @@ export function apiGet<T>(path: string, schema: z.ZodType<T>, token: string): Pr
 
 export function apiDelete<T>(path: string, schema: z.ZodType<T>, token: string): Promise<T> {
   return apiRequest('DELETE', path, schema, token);
+}
+
+function apiPost<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  token: string,
+  body?: BodyInit,
+): Promise<T> {
+  return apiRequest('POST', path, schema, token, body);
+}
+
+export interface CreateSubmissionParams {
+  token: string;
+  companyName: string;
+  jobTitle: string;
+  jobDescription: string;
+  resume: File;
+}
+
+export function createSubmission({
+  token,
+  companyName,
+  jobTitle,
+  jobDescription,
+  resume,
+}: CreateSubmissionParams): Promise<SubmissionDetailResponse> {
+  const form = new FormData();
+  form.set('companyName', companyName);
+  form.set('jobTitle', jobTitle);
+  form.set('jobDescription', jobDescription);
+  form.set('resume', resume);
+  return apiPost(API_ENDPOINTS.submissions, submissionDetailResponseSchema, token, form);
+}
+
+export function analyzeSubmission(id: string, token: string): Promise<SubmissionDetailResponse> {
+  return apiPost(API_ENDPOINTS.submissionAnalyze(id), submissionDetailResponseSchema, token);
 }
 
 export interface ListSubmissionsParams {

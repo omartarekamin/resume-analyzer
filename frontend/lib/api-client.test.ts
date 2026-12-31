@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SubmissionsListResponse } from './schemas';
 
 import {
+  analyzeSubmission,
   apiDelete,
   apiGet,
   ApiError,
+  createSubmission,
   deleteAccount,
   deleteSubmission,
   getSubmission,
@@ -243,6 +245,103 @@ describe('getSubmission and deleteSubmission', () => {
         cache: 'no-store',
       },
     );
+  });
+});
+
+describe('createSubmission and analyzeSubmission', () => {
+  it('posts multipart form data with the bearer token and parses the detail', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(VALID_DETAIL, 201));
+    vi.stubGlobal('fetch', fetchMock);
+    const resume = new File(['%PDF-1.4'], 'resume.pdf', { type: 'application/pdf' });
+
+    const result = await createSubmission({
+      token: 'jwt-token',
+      companyName: 'Northwind Labs',
+      jobTitle: 'Senior Frontend Engineer',
+      jobDescription: 'Full job description',
+      resume,
+    });
+
+    expect(result).toEqual(VALID_DETAIL);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://localhost:4000/api/v1/submissions');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toEqual({
+      Accept: 'application/json',
+      Authorization: 'Bearer jwt-token',
+    });
+    expect(init.cache).toBe('no-store');
+    expect(init.body).toBeInstanceOf(FormData);
+    const form = init.body as FormData;
+    expect(form.get('companyName')).toBe('Northwind Labs');
+    expect(form.get('jobTitle')).toBe('Senior Frontend Engineer');
+    expect(form.get('jobDescription')).toBe('Full job description');
+    expect(form.get('resume')).toBe(resume);
+  });
+
+  it('maps create errors and rejects an invalid create response', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { error: { code: 'UNSUPPORTED_FILE', message: 'Upload a PDF or .docx resume.' } },
+          422,
+        ),
+      )
+      .mockResolvedValueOnce(jsonResponse({ data: { id: 'submission-1' } }, 201));
+    vi.stubGlobal('fetch', fetchMock);
+    const resume = new File(['%PDF-1.4'], 'resume.pdf', { type: 'application/pdf' });
+    const params = {
+      token: 'jwt-token',
+      companyName: 'Northwind Labs',
+      jobTitle: 'Senior Frontend Engineer',
+      jobDescription: 'Full job description',
+      resume,
+    };
+
+    await expect(createSubmission(params)).rejects.toMatchObject({
+      status: 422,
+      code: 'UNSUPPORTED_FILE',
+      message: 'Upload a PDF or .docx resume.',
+    });
+    await expect(createSubmission(params)).rejects.toMatchObject({
+      status: 500,
+      code: 'INVALID_RESPONSE',
+    });
+  });
+
+  it('posts to the analyze endpoint and parses the detail', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(VALID_DETAIL));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(analyzeSubmission('submission 1', 'jwt-token')).resolves.toEqual(VALID_DETAIL);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:4000/api/v1/submissions/submission%201/analyze',
+      {
+        method: 'POST',
+        headers: { Accept: 'application/json', Authorization: 'Bearer jwt-token' },
+        cache: 'no-store',
+      },
+    );
+  });
+
+  it('maps analyze errors to ApiError', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        jsonResponse(
+          { error: { code: 'ANALYSIS_TIMEOUT', message: 'Analysis took too long.' } },
+          504,
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(analyzeSubmission('submission-1', 'jwt-token')).rejects.toMatchObject({
+      status: 504,
+      code: 'ANALYSIS_TIMEOUT',
+      message: 'Analysis took too long.',
+    });
   });
 });
 

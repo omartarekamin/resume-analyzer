@@ -27,6 +27,7 @@ import { Input } from './input';
 import { Label } from './label';
 import { Separator } from './separator';
 import { Spinner } from './spinner';
+import { Textarea } from './textarea';
 
 describe('UI components', () => {
   it('renders Button variants and Input', () => {
@@ -74,14 +75,18 @@ describe('UI components', () => {
     expect(html).toContain('Alert description');
   });
 
-  it('renders Label, Separator and Spinner', () => {
+  it('renders Label, Separator, Spinner and Textarea', () => {
     const label = renderToStaticMarkup(<Label htmlFor="email">Email</Label>);
     const separator = renderToStaticMarkup(<Separator orientation="vertical" />);
     const spinner = renderToStaticMarkup(<Spinner />);
+    const textarea = renderToStaticMarkup(
+      <Textarea id="notes" name="notes" aria-label="Notes" defaultValue="Details" />,
+    );
 
     expect(label).toContain('for="email"');
     expect(separator).toContain('data-vertical');
     expect(spinner).toContain('Loading');
+    expect(textarea).toContain('Details');
   });
 
   it('renders the Field components', () => {
