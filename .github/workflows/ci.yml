@@ -54,6 +54,10 @@ jobs:
       - name: Run quick checks
         run: npm run check:quick
 
+      - name: Run unit tests
+        if: ${{ !cancelled() }}
+        run: npm run test
+
       - name: Build backend
         run: npm --prefix backend run build
 
