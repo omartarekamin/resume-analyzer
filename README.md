@@ -6,9 +6,10 @@
 
 Spec-driven, agent-built, and production-shaped. Upload a resume, paste a target job description, and get structured, evidence-based feedback in under a minute.
 
-[**Try the live app →**](https://resume-analyzer-sigma-neon.vercel.app) · [Architecture](#architecture) · [Harness engineering](#harness-engineering) · [Planning docs](docs/) · [Run locally](#run-it-locally)
+[**Try the live app →**](https://resume-analyzer-sigma-neon.vercel.app) · [**Watch the 76-second demo →**](https://drive.google.com/file/d/1cKkXCIAwJUlDkHcpQi2Niv3-LTZCrerx/view?usp=drive_link) · [Architecture](#architecture) · [Harness engineering](#harness-engineering) · [Planning docs](docs/) · [Run locally](#run-it-locally)
 
 [![Live demo](https://img.shields.io/badge/live-resume--analyzer-06D6A0?style=for-the-badge&logo=vercel&logoColor=073B4C)](https://resume-analyzer-sigma-neon.vercel.app)
+[![Watch the demo](https://img.shields.io/badge/watch-76--second%20demo-4285F4?style=for-the-badge&logo=googledrive&logoColor=white)](https://drive.google.com/file/d/1cKkXCIAwJUlDkHcpQi2Niv3-LTZCrerx/view?usp=drive_link)
 [![Next.js](https://img.shields.io/badge/Next.js-16-073B4C?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![Express](https://img.shields.io/badge/Express-5-073B4C?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -19,6 +20,8 @@ Spec-driven, agent-built, and production-shaped. Upload a resume, paste a target
 </div>
 
 > **Demo note:** The API runs on Render's free tier and sleeps after 15 minutes without traffic. The first request can take about a minute to wake. The analysis call itself is capped at 75 seconds.
+
+**Prefer to watch first?** The [76-second demo video](https://drive.google.com/file/d/1cKkXCIAwJUlDkHcpQi2Niv3-LTZCrerx/view?usp=drive_link) walks through sign-up, uploading a mock resume against a real job description, the generated review, feedback details, dashboard search, and account controls.
 
 ## What it does
 
