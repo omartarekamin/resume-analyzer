@@ -1,7 +1,24 @@
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from './app.js';
-import { analyzeDailyRateLimit, analyzeHourlyRateLimit } from './middleware/rate-limit.js';
+import { MAX_CONCURRENT_ANALYSES, MAX_CONCURRENT_UPLOADS } from './middleware/concurrency.js';
+import {
+  analyzeDailyRateLimit,
+  analyzeHourlyRateLimit,
+  uploadIpRateLimit,
+  uploadUserRateLimit,
+} from './middleware/rate-limit.js';
+
+const SUBMISSION_ID = '00000000-0000-4000-8000-000000000001';
+
+function createUploadForm(): FormData {
+  const form = new FormData();
+  form.set('companyName', 'Northwind Labs');
+  form.set('jobTitle', 'Senior Frontend Engineer');
+  form.set('jobDescription', 'A detailed job description for the role.');
+  form.set('resume', new File(['%PDF-1.7'], 'resume.pdf', { type: 'application/pdf' }));
+  return form;
+}
 
 const mocks = vi.hoisted(() => {
   process.env.FRONTEND_ORIGIN = 'http://localhost:3000';
@@ -71,6 +88,10 @@ describe('API routes', () => {
     vi.clearAllMocks();
     await analyzeHourlyRateLimit.resetKey('analysis:user-1');
     await analyzeDailyRateLimit.resetKey('analysis:user-1');
+    await uploadUserRateLimit.resetKey('upload:user:user-1');
+    for (const ip of ['198.51.100.10', '203.0.113.10', '203.0.113.20', '203.0.113.30']) {
+      await uploadIpRateLimit.resetKey(`upload:ip:${ip}`);
+    }
     mocks.jwtVerify.mockResolvedValue({ payload: { sub: 'user-1' } });
     mocks.createSubmissionForUser.mockResolvedValue({ id: 'submission-1', status: 'pending' });
     mocks.analyzeSubmissionForUser.mockResolvedValue({
@@ -171,7 +192,7 @@ describe('API routes', () => {
 
     const response = await fetch(`${baseUrl}/api/v1/submissions`, {
       method: 'POST',
-      headers: { Authorization: 'Bearer valid-token' },
+      headers: { Authorization: 'Bearer valid-token', 'X-Forwarded-For': '198.51.100.10' },
       body: form,
     });
 
@@ -216,7 +237,7 @@ describe('API routes', () => {
     }
     const missingResponse = await fetch(`${baseUrl}/api/v1/submissions`, {
       method: 'POST',
-      headers: { Authorization: 'Bearer valid-token' },
+      headers: { Authorization: 'Bearer valid-token', 'X-Forwarded-For': '198.51.100.10' },
       body: missingResume,
     });
     expect(missingResponse.status).toBe(400);
@@ -229,11 +250,131 @@ describe('API routes', () => {
       headers: {
         Authorization: 'Bearer valid-token',
         'Content-Type': 'application/json',
+        'X-Forwarded-For': '198.51.100.10',
       },
       body: JSON.stringify({ companyName: 'Northwind Labs' }),
     });
     expect(plainResponse.status).toBe(400);
     expect(mocks.createSubmissionForUser).not.toHaveBeenCalled();
+  });
+
+  it('enforces the per-user hourly upload limit', async () => {
+    const upload = () =>
+      fetch(`${baseUrl}/api/v1/submissions`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer valid-token', 'X-Forwarded-For': '203.0.113.10' },
+        body: createUploadForm(),
+      });
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      expect((await upload()).status).toBe(201);
+    }
+
+    const limited = await upload();
+    expect(limited.status).toBe(429);
+    await expect(limited.json()).resolves.toEqual({
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'You can upload 10 resumes per hour. Try again later.',
+      },
+    });
+    expect(mocks.createSubmissionForUser).toHaveBeenCalledTimes(10);
+  });
+
+  it('enforces the per-IP hourly upload limit across different users', async () => {
+    mocks.jwtVerify.mockImplementation((token: unknown) =>
+      Promise.resolve({ payload: { sub: `ip-${String(token)}` } }),
+    );
+    const upload = (index: number) =>
+      fetch(`${baseUrl}/api/v1/submissions`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ip-user-${index}`, 'X-Forwarded-For': '203.0.113.20' },
+        body: createUploadForm(),
+      });
+
+    for (let index = 0; index < 30; index += 1) {
+      expect((await upload(index)).status).toBe(201);
+    }
+
+    const limited = await upload(30);
+    expect(limited.status).toBe(429);
+    await expect(limited.json()).resolves.toEqual({
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'You can upload 30 resumes per hour from this network. Try again later.',
+      },
+    });
+    expect(mocks.createSubmissionForUser).toHaveBeenCalledTimes(30);
+  });
+
+  it('returns 503 when both upload slots are busy', async () => {
+    const releases: (() => void)[] = [];
+    mocks.createSubmissionForUser.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releases.push(() => resolve({ id: SUBMISSION_ID, status: 'pending' }));
+        }),
+    );
+    const upload = () =>
+      fetch(`${baseUrl}/api/v1/submissions`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer valid-token', 'X-Forwarded-For': '203.0.113.30' },
+        body: createUploadForm(),
+      });
+
+    const first = upload();
+    const second = upload();
+    await vi.waitFor(() => expect(releases).toHaveLength(MAX_CONCURRENT_UPLOADS));
+
+    const busy = await upload();
+    expect(busy.status).toBe(503);
+    expect(busy.headers.get('retry-after')).toBe('10');
+    await expect(busy.json()).resolves.toEqual({
+      error: {
+        code: 'SERVER_BUSY',
+        message: 'The upload service is busy. Try again in a moment.',
+      },
+    });
+
+    for (const release of releases) {
+      release();
+    }
+    const completed = await Promise.all([first, second]);
+    expect(completed.map((response) => response.status)).toEqual([201, 201]);
+  });
+
+  it('returns 503 when both analysis slots are busy', async () => {
+    const releases: (() => void)[] = [];
+    mocks.analyzeSubmissionForUser.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releases.push(() => resolve({ id: SUBMISSION_ID, status: 'complete' }));
+        }),
+    );
+    const analyze = () =>
+      fetch(`${baseUrl}/api/v1/submissions/${SUBMISSION_ID}/analyze`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer valid-token' },
+      });
+
+    const first = analyze();
+    const second = analyze();
+    await vi.waitFor(() => expect(releases).toHaveLength(MAX_CONCURRENT_ANALYSES));
+
+    const busy = await analyze();
+    expect(busy.status).toBe(503);
+    await expect(busy.json()).resolves.toEqual({
+      error: {
+        code: 'SERVER_BUSY',
+        message: 'The analysis service is busy. Try again in a moment.',
+      },
+    });
+
+    for (const release of releases) {
+      release();
+    }
+    const completed = await Promise.all([first, second]);
+    expect(completed.map((response) => response.status)).toEqual([200, 200]);
   });
 
   it('analyzes an owned submission and enforces the hourly rate limit', async () => {

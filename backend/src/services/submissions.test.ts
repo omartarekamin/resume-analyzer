@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   listSubmissionRows: vi.fn(),
   getSubmissionFileRow: vi.fn(),
   getSubmissionDetailRow: vi.fn(),
+  getUserStorageBytes: vi.fn(),
   deleteSubmissionRow: vi.fn(),
   createSubmissionRow: vi.fn(),
   markSubmissionAnalyzing: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock('../db/submissions.js', () => ({
   listSubmissionRows: mocks.listSubmissionRows,
   getSubmissionFileRow: mocks.getSubmissionFileRow,
   getSubmissionDetailRow: mocks.getSubmissionDetailRow,
+  getUserStorageBytes: mocks.getUserStorageBytes,
   deleteSubmissionRow: mocks.deleteSubmissionRow,
   createSubmissionRow: mocks.createSubmissionRow,
   markSubmissionAnalyzing: mocks.markSubmissionAnalyzing,
@@ -67,6 +69,7 @@ import {
   getSubmissionFileForUser,
   getSubmissionForUser,
   listSubmissionsForUser,
+  MAX_STORAGE_BYTES_PER_USER,
   recoverInterruptedAnalyses,
 } from './submissions.js';
 
@@ -92,6 +95,7 @@ function baseRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.getUserStorageBytes.mockResolvedValue(0);
 });
 
 describe('buildSearchPattern', () => {
@@ -380,6 +384,56 @@ describe('createSubmissionForUser', () => {
     expect(mocks.deleteStoredObject).toHaveBeenCalledWith(expect.stringMatching(/^user-1\//));
     expect(log).toHaveBeenCalled();
     log.mockRestore();
+  });
+
+  it('rejects an upload that would exceed the per-user storage quota before extracting text', async () => {
+    mocks.validateResumeFile.mockReturnValue({ extension: 'pdf', mimeType: 'application/pdf' });
+    mocks.getUserStorageBytes.mockResolvedValue(
+      MAX_STORAGE_BYTES_PER_USER - RESUME_BYTES.byteLength + 1,
+    );
+
+    await expect(createSubmissionForUser('user-1', input)).rejects.toMatchObject({
+      status: 422,
+      code: 'STORAGE_QUOTA_EXCEEDED',
+      message:
+        'This upload would exceed your 100 MB storage quota. Delete a submission and try again.',
+    });
+    expect(mocks.extractResumeText).not.toHaveBeenCalled();
+    expect(mocks.putStoredObject).not.toHaveBeenCalled();
+    expect(mocks.createSubmissionRow).not.toHaveBeenCalled();
+  });
+
+  it('serializes concurrent uploads for one user so the quota check sees the first upload', async () => {
+    mocks.validateResumeFile.mockReturnValue({ extension: 'pdf', mimeType: 'application/pdf' });
+    mocks.getUserStorageBytes
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce(MAX_STORAGE_BYTES_PER_USER);
+    mocks.extractResumeText.mockResolvedValue('Extracted resume text');
+    mocks.putStoredObject.mockResolvedValue(undefined);
+    mocks.createSubmissionRow.mockResolvedValue({
+      id: 'submission-1',
+      userId: 'user-1',
+      companyName: 'Northwind Labs',
+      jobTitle: 'Senior Frontend Engineer',
+      jobDescription: 'Full job description',
+      fileKey: 'user-1/file.pdf',
+      fileName: 'resume.pdf',
+      fileSize: RESUME_BYTES.byteLength,
+      mimeType: 'application/pdf',
+      status: 'pending',
+      analyzingStartedAt: null,
+      failureCode: null,
+      createdAt: CREATED_AT,
+      updatedAt: UPDATED_AT,
+    });
+
+    const first = createSubmissionForUser('user-1', input);
+    const second = createSubmissionForUser('user-1', input);
+
+    await expect(first).resolves.toMatchObject({ id: 'submission-1' });
+    await expect(second).rejects.toMatchObject({ code: 'STORAGE_QUOTA_EXCEEDED' });
+    expect(mocks.getUserStorageBytes).toHaveBeenCalledTimes(2);
+    expect(mocks.getUserStorageBytes).toHaveBeenNthCalledWith(1, 'user-1');
   });
 });
 

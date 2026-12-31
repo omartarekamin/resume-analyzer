@@ -22,6 +22,7 @@ import {
   failStaleSubmissionRow,
   getSubmissionDetailRow,
   getSubmissionFileRow,
+  getUserStorageBytes,
   listSubmissionRows,
   markSubmissionAnalyzing,
   markSubmissionFailed,
@@ -97,6 +98,31 @@ describe('listSubmissionRows', () => {
     });
 
     expect(result).toEqual({ rows: [], total: 0 });
+  });
+});
+
+describe('getUserStorageBytes', () => {
+  function setupStorageDb(rows: unknown[]) {
+    const where = vi.fn().mockResolvedValue(rows);
+    const from = vi.fn(() => ({ where }));
+    mocks.select.mockReturnValue({ from });
+    return { from, where };
+  }
+
+  it('returns the summed file size for the owned submissions', async () => {
+    const chain = setupStorageDb([{ total: '1048576' }]);
+
+    await expect(getUserStorageBytes('user-1')).resolves.toBe(1048576);
+    expect(chain.from).toHaveBeenCalledOnce();
+    expect(chain.where).toHaveBeenCalledOnce();
+  });
+
+  it('returns zero when the sum is missing or empty', async () => {
+    setupStorageDb([]);
+    await expect(getUserStorageBytes('user-1')).resolves.toBe(0);
+
+    setupStorageDb([{ total: '0' }]);
+    await expect(getUserStorageBytes('user-1')).resolves.toBe(0);
   });
 });
 

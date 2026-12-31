@@ -65,6 +65,9 @@ The v1 product is free, English-only and text-based. There are no payments, no a
 - **FR-2.9** The backend then saves a submission row with status `pending` and returns it. Extracted resume text is not persisted; the analyze step extracts it again from the stored original.
 - **FR-2.10** If storing the metadata fails after the object upload, the backend deletes the uploaded object.
 - **FR-2.11** Validation errors are shown in the form beside the relevant field or above the submit button, without losing the user's entered text.
+- **FR-2.12** Uploads are rate-limited by authenticated user to 10 per hour and by client IP to 30 per hour. Excess uploads return `429 RATE_LIMITED` without extracting or storing the file. The backend trusts one proxy hop so `req.ip` is the client address behind Render.
+- **FR-2.13** Each user has a 100 MiB storage quota measured as the sum of `fileSize` for their submissions. An upload that would exceed the quota returns `422 STORAGE_QUOTA_EXCEEDED` before text extraction or object storage. Uploads for the same user are serialized so concurrent requests cannot race past the quota check.
+- **FR-2.14** At most two uploads run at once per backend process. Excess uploads return `503 SERVER_BUSY` with a `Retry-After` header.
 
 ### 3.3 Analyzing a submission
 
@@ -79,6 +82,7 @@ The v1 product is free, English-only and text-based. There are no payments, no a
 - **FR-3.9** A submission with status `analyzing` and `analyzing_started_at` older than 2 minutes is stale. A read marks only stale rows as `failed` with code `interrupted`. On backend startup, all `analyzing` rows are marked `failed` with code `interrupted`.
 - **FR-3.10** A `complete` submission cannot be analyzed again and returns a conflict error. A submission already `analyzing` returns a conflict error.
 - **FR-3.11** The analyzing page shows progress text while waiting. If the browser request fails or the page reloads, the detail page reads `GET /api/v1/submissions/:id`; it does not assume the analysis failed.
+- **FR-3.12** At most two analyses run at once per backend process. Excess analyze requests return `503 SERVER_BUSY` with a `Retry-After` header without changing submission status or calling the model.
 
 ### 3.4 Results and resume preview
 
@@ -364,22 +368,24 @@ When status is `complete`, `feedback`, `keywords` and `exampleRewrites` hold the
 
 **Error codes**
 
-| HTTP | Code                        | When                                                                   |
-| ---- | --------------------------- | ---------------------------------------------------------------------- |
-| 400  | `VALIDATION_ERROR`          | Invalid or missing fields, malformed multipart request                 |
-| 401  | `UNAUTHORIZED`              | Missing, expired or invalid token                                      |
-| 404  | `NOT_FOUND`                 | Submission does not exist or belongs to another user                   |
-| 409  | `ANALYSIS_IN_PROGRESS`      | Submission is already `analyzing`                                      |
-| 409  | `ANALYSIS_ALREADY_COMPLETE` | Submission is already `complete`                                       |
-| 413  | `FILE_TOO_LARGE`            | File exceeds 20 MiB                                                    |
-| 422  | `UNSUPPORTED_FILE`          | Wrong extension, MIME type or file signature; legacy `.doc`            |
-| 422  | `UNREADABLE_RESUME`         | No meaningful extracted text, such as a scanned PDF                    |
-| 422  | `NON_ENGLISH_RESUME`        | Resume is not in English                                               |
-| 422  | `RESUME_TOO_LONG`           | Extracted resume text exceeds 50,000 characters                        |
-| 429  | `RATE_LIMITED`              | Analyze rate limit exceeded; message states the limit and retry window |
-| 502  | `ANALYSIS_FAILED`           | Provider error, invalid model output or re-extraction failure          |
-| 504  | `ANALYSIS_TIMEOUT`          | Model call exceeded 75 seconds                                         |
-| 500  | `INTERNAL_ERROR`            | Unexpected server error; no stack trace or database detail             |
+| HTTP | Code                        | When                                                                             |
+| ---- | --------------------------- | -------------------------------------------------------------------------------- |
+| 400  | `VALIDATION_ERROR`          | Invalid or missing fields, malformed multipart request                           |
+| 401  | `UNAUTHORIZED`              | Missing, expired or invalid token                                                |
+| 404  | `NOT_FOUND`                 | Submission does not exist or belongs to another user                             |
+| 409  | `ANALYSIS_IN_PROGRESS`      | Submission is already `analyzing`                                                |
+| 409  | `ANALYSIS_ALREADY_COMPLETE` | Submission is already `complete`                                                 |
+| 413  | `FILE_TOO_LARGE`            | File exceeds 20 MiB                                                              |
+| 422  | `UNSUPPORTED_FILE`          | Wrong extension, MIME type or file signature; legacy `.doc`                      |
+| 422  | `UNREADABLE_RESUME`         | No meaningful extracted text, such as a scanned PDF                              |
+| 422  | `NON_ENGLISH_RESUME`        | Resume is not in English                                                         |
+| 422  | `RESUME_TOO_LONG`           | Extracted resume text exceeds 50,000 characters                                  |
+| 422  | `STORAGE_QUOTA_EXCEEDED`    | Upload would exceed the user's 100 MiB storage quota                             |
+| 429  | `RATE_LIMITED`              | Analyze or upload rate limit exceeded; message states the limit and retry window |
+| 502  | `ANALYSIS_FAILED`           | Provider error, invalid model output or re-extraction failure                    |
+| 503  | `SERVER_BUSY`               | Upload or analysis concurrency cap is saturated; includes `Retry-After`          |
+| 504  | `ANALYSIS_TIMEOUT`          | Model call exceeded 75 seconds                                                   |
+| 500  | `INTERNAL_ERROR`            | Unexpected server error; no stack trace or database detail                       |
 
 The central error handler maps errors to this format. Validation failures do not log file contents. On analyze failure, the submission is marked `failed` before the error response is sent. Rate limiting runs after auth, keyed by user ID, and rejected requests do not call the model or change status.
 
@@ -602,7 +608,9 @@ Tip types always show a text label and icon: "Good" for `good` tips and "Improve
 - Signed-in tokens stay out of `localStorage`. Frontend auth cookies stay same-origin through the Next.js proxy.
 - Delete objects before database rows when deleting a submission or account, and verify object removal. A failed storage call leaves the row for retry.
 - Do not add automatic expiry in v1.
-- The backend runs as a single instance in v1. Stale-row recovery and the in-memory rate limit store assume one instance; revisit both if the backend scales out.
+- The backend runs as a single instance in v1. Stale-row recovery, the in-memory rate limit store, the per-user upload lock, and the process-wide concurrency gates (two uploads, two analyses) assume one instance. Move extraction and analysis to a worker/queue and replace the in-memory limits with shared storage before scaling out.
+- Upload rate limits run after auth: 10 per hour per user and 30 per hour per IP. A per-user 100 MiB storage quota is checked before extraction and enforced under a per-user upload lock. Saturated upload or analysis concurrency returns `503 SERVER_BUSY`.
+- The AI call remains stateless and tool-free. Untrusted resume and job-description text never reaches SDK configuration, and no server-side tools, URL fetching, or RAG are added to the analysis call without isolating untrusted content.
 - Model provider data retention and training terms are checked before launch.
 
 ## 6. Testing and verification

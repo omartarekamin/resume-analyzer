@@ -124,6 +124,7 @@ describe('runAnalysisModel', () => {
       abortSignal: AbortSignal;
       output: unknown;
       providerOptions: unknown;
+      tools?: unknown;
     };
     expect(call.model).toBe('deepseek-model');
     expect(call.system).toBe(RESUME_ANALYSIS_SYSTEM_PROMPT);
@@ -139,6 +140,7 @@ describe('runAnalysisModel', () => {
     });
     expect(call.abortSignal).toBeInstanceOf(AbortSignal);
     expect(call.output).toBeDefined();
+    expect(call.tools).toBeUndefined();
     expect(mocks.logInfo).toHaveBeenCalledWith(
       'analysis attempt',
       expect.objectContaining({

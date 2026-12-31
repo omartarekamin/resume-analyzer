@@ -95,7 +95,10 @@ See `intent.md` for the problem, scope and success criteria.
 - Multer uses `memoryStorage` with `limits: { fileSize: 20 * 1024 * 1024, files: 1 }`.
 - Accept only PDF (`application/pdf`) and `.docx` (`application/vnd.openxmlformats-officedocument.wordprocessingml.document`), and check the bytes before storing: `%PDF-` for PDF; ZIP signature plus a `word/document.xml` entry for `.docx`.
 - Extract text after the file check passes, before storing or calling the model. Reject PDFs with no meaningful extracted text; there is no OCR in v1.
+- Uploads are rate-limited with `express-rate-limit` to 10 per hour per authenticated user and 30 per hour per client IP. The backend trusts one proxy hop so `req.ip` is the client address behind Render.
+- Each user has a 100 MiB storage quota, measured as the sum of their submission `fileSize` values. Quota is checked before extraction and object storage, and uploads for the same user are serialized in-process so concurrent requests cannot race past the check.
 - The analyze endpoint is rate-limited per user with `express-rate-limit` to 5 analyses per hour and 20 per day.
+- Process-wide concurrency gates allow at most two uploads and two analyses at once on the single-instance backend. Saturated requests return `503 SERVER_BUSY` with `Retry-After`. Move extraction and analysis to a worker/queue when the backend scales past one instance.
 - A submission has an explicit status (`pending`, `analyzing`, `complete`, `failed`). If the model call fails or runs past 75 seconds, it is marked `failed` and the user can retry, so nothing stays stuck in "Analyzing".
 - Validation errors are returned to the client without logging file contents.
 

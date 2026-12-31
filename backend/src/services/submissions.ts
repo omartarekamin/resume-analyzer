@@ -6,6 +6,7 @@ import {
   failStaleSubmissionRow,
   getSubmissionDetailRow,
   getSubmissionFileRow,
+  getUserStorageBytes,
   listSubmissionRows,
   markSubmissionAnalyzing,
   markSubmissionFailed,
@@ -40,6 +41,9 @@ import {
 import { deleteStoredObject, getStoredObject, putStoredObject } from './storage.js';
 
 const STALE_ANALYSIS_MS = 2 * 60 * 1000;
+export const MAX_STORAGE_BYTES_PER_USER = 100 * 1024 * 1024;
+const STORAGE_QUOTA_MB = MAX_STORAGE_BYTES_PER_USER / (1024 * 1024);
+const STORAGE_QUOTA_EXCEEDED_MESSAGE = `This upload would exceed your ${STORAGE_QUOTA_MB} MB storage quota. Delete a submission and try again.`;
 const ANALYSIS_IN_PROGRESS_MESSAGE = 'This submission is already being analyzed.';
 const ANALYSIS_ALREADY_COMPLETE_MESSAGE = 'This submission has already been analyzed.';
 const ANALYSIS_FAILED_MESSAGE = 'The analysis could not be completed. Try again.';
@@ -222,38 +226,67 @@ export async function getSubmissionForUser(
   return mapSubmissionDetail(row);
 }
 
+const uploadLocks = new Map<string, Promise<void>>();
+
+async function withUserUploadLock<T>(userId: string, task: () => Promise<T>): Promise<T> {
+  const previous = uploadLocks.get(userId) ?? Promise.resolve();
+  const run = previous.then(task);
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  uploadLocks.set(userId, tail);
+
+  try {
+    return await run;
+  } finally {
+    if (uploadLocks.get(userId) === tail) {
+      uploadLocks.delete(userId);
+    }
+  }
+}
+
 export async function createSubmissionForUser(
   userId: string,
   input: CreateSubmissionInput,
 ): Promise<SubmissionDetail> {
   const validated = validateResumeFile(input.resume);
-  await extractResumeText(input.resume.bytes, validated.mimeType);
 
-  const fileKey = `${userId}/${randomUUID()}.${validated.extension}`;
-  await putStoredObject(fileKey, input.resume.bytes, validated.mimeType);
-
-  try {
-    const row = await createSubmissionRow({
-      userId,
-      companyName: input.companyName,
-      jobTitle: input.jobTitle,
-      jobDescription: input.jobDescription,
-      fileKey,
-      fileName: input.resume.fileName,
-      fileSize: input.resume.bytes.byteLength,
-      mimeType: validated.mimeType,
-    });
-    return mapCreatedSubmission(row);
-  } catch (error) {
-    try {
-      await deleteStoredObject(fileKey);
-    } catch {
-      logError('failed to delete uploaded resume after metadata failure', {
-        errorName: error instanceof Error ? error.name : 'UnknownError',
-      });
+  return withUserUploadLock(userId, async () => {
+    const usedBytes = await getUserStorageBytes(userId);
+    const fileSize = input.resume.bytes.byteLength;
+    if (usedBytes + fileSize > MAX_STORAGE_BYTES_PER_USER) {
+      throw new AppError(422, 'STORAGE_QUOTA_EXCEEDED', STORAGE_QUOTA_EXCEEDED_MESSAGE);
     }
-    throw error;
-  }
+
+    await extractResumeText(input.resume.bytes, validated.mimeType);
+
+    const fileKey = `${userId}/${randomUUID()}.${validated.extension}`;
+    await putStoredObject(fileKey, input.resume.bytes, validated.mimeType);
+
+    try {
+      const row = await createSubmissionRow({
+        userId,
+        companyName: input.companyName,
+        jobTitle: input.jobTitle,
+        jobDescription: input.jobDescription,
+        fileKey,
+        fileName: input.resume.fileName,
+        fileSize,
+        mimeType: validated.mimeType,
+      });
+      return mapCreatedSubmission(row);
+    } catch (error) {
+      try {
+        await deleteStoredObject(fileKey);
+      } catch {
+        logError('failed to delete uploaded resume after metadata failure', {
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        });
+      }
+      throw error;
+    }
+  });
 }
 
 export async function deleteSubmissionForUser(userId: string, submissionId: string): Promise<void> {

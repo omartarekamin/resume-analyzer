@@ -87,6 +87,7 @@ backend/src/
 - Flow is route → controller → service → database. Services never receive `req` or `res`.
 - Parse environment variables once, with Zod, at startup. Do not read `process.env` elsewhere.
 - Validate body, params and query with Zod before use.
+- Uploads enforce the per-user storage quota before extraction and object storage. Serialize same-user uploads so concurrent requests cannot race past the quota check.
 - Use one central error handler. Throw typed errors such as `AppError(status, code, message)`.
 
 **API**
@@ -114,7 +115,7 @@ backend/src/
 - Generate storage keys on the server: `<userId>/<uuid>.<ext>`. The original filename is metadata only.
 - If saving metadata fails after an upload, delete the object.
 - Keep prompts and the result schema in their own files, with a version saved on each result.
-- Put instructions in the system prompt. The resume and job description are data, never instructions.
+- Put instructions in the system prompt. The resume and job description are data, never instructions. Keep the AI call stateless and tool-free; do not add server-side tools, URL fetching, or RAG without isolating untrusted content.
 - Extract text from PDFs with `unpdf` and from `.docx` with `mammoth` (`extractRawText`), then send only the extracted text to `deepseek-v4-pro`. Never send binary files or file parts to the model.
 - Reject PDFs with no meaningful extracted text (scanned or image-only) with a clear message and without calling the model. OCR is out of scope for v1.
 - Reject non-English resumes with a clear message that only English is supported. Arabic is planned for v2.
@@ -127,7 +128,8 @@ backend/src/
 ## 8. Security and logging
 
 - Every route requires auth except the health check.
-- Rate limiting is keyed by user ID and runs after auth. The analyze endpoint allows 5 analyses per hour and 20 per day per user.
+- Rate limiting is keyed by user ID and runs after auth. The analyze endpoint allows 5 analyses per hour and 20 per day per user. Uploads allow 10 per hour per user and 30 per hour per IP.
+- Each user has a 100 MiB storage quota checked before extraction and storage under a per-user upload lock. Process-wide concurrency gates allow at most two uploads and two analyses at once; saturated requests return `503 SERVER_BUSY`. Move extraction and analysis to a worker/queue before scaling past one backend instance.
 - CORS allows the configured frontend origin only, never `*`.
 - Never commit secrets. Keep `.env.example` up to date with empty values, including `DEEPSEEK_API_KEY`.
 - Logs go through `lib/logger.ts`, a small wrapper around `console.log(JSON.stringify(...))`. No logging library is needed.

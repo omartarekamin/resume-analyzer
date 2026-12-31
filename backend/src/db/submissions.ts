@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, inArray, lt, or, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
 import { db } from './client.js';
 import {
   analysisResults,
@@ -118,6 +118,15 @@ export async function listSubmissionRows({
   const total = totalRows[0]?.total ?? 0;
 
   return { rows, total };
+}
+
+export async function getUserStorageBytes(userId: string): Promise<number> {
+  const rows = await db
+    .select({ total: sql<string>`coalesce(sum(${submissions.fileSize}), 0)` })
+    .from(submissions)
+    .where(eq(submissions.userId, userId));
+
+  return Number(rows[0]?.total ?? 0);
 }
 
 export async function getSubmissionFileRow(
